@@ -2,11 +2,11 @@
 //! the `BoardConfig` literal at compile time, calls into bringup, confirms the
 //! boot, installs the kernel + IRQs, and enters the main loop.
 
-use osc_servo_core::{BootMode, RegionStorageRaw};
+use osc_servo_core::RegionStorageRaw;
 use osc_servo_drivers::traits::Monotonic as _;
 
 use crate::cfg::{BoardConfig, Precomputed, chip};
-use crate::hal::{flash, gpio, pfic, rcc};
+use crate::hal::{gpio, pfic, rcc};
 use crate::providers::monotonic::Monotonic;
 use crate::runtime::control_io::Ch32ControlIo;
 
@@ -34,9 +34,8 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
     let io = Ch32ControlIo::new(cfg, pre);
     crate::runtime::statics::install(io, pre.kernel_timing);
     // Bringup done, no IRQ live yet: the META page erase stalls nothing.
-    // SAFETY: pre-IRQ, so the bus reach-in is single-context.
     #[cfg(target_arch = "riscv32")]
-    crate::runtime::boot::confirm(unsafe { crate::runtime::Drivers::bus() }.rate());
+    crate::runtime::boot::confirm();
     crate::runtime::isr::install_irqs();
     // Last-published transport counters: the table gets DELTAS, so a host
     // zero-write (the rw clear contract, `TelemetryCommon`) sticks instead
@@ -47,6 +46,7 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
     };
     let mut tel_published: u16 = 0;
     let mut lamp_test = crate::runtime::stat::LampTest::new(Monotonic.ticks());
+    let mut flash = crate::runtime::stat::Flash::default();
     loop {
         // Transport RX/TX/deadlines are ISR-driven (TIM2 + USART1 + SysTick
         // + SW, the bus level). Main loop owns LED housekeeping, the
@@ -67,10 +67,30 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
                 (&raw const (*mode).data_flags).read_volatile(),
             )
         };
+        // A host flash request (`stat_flash_ticks`) is taken and zeroed
+        // here. The mask folds the take against a commit landing from the
+        // bus, which is the field's only other writer.
+        let flash_ticks = pfic::mask_bus(|| {
+            // SAFETY: table storage is 'static; the bus level is masked.
+            unsafe {
+                let field = &raw mut (*crate::runtime::statics::SHARED.table.region_ptr())
+                    .control
+                    .stat
+                    .stat_flash_ticks;
+                let ticks = field.read_volatile();
+                if ticks != 0 {
+                    field.write_volatile(0);
+                }
+                ticks
+            }
+        });
+        let now = Monotonic.ticks();
+        flash.request(now, flash_ticks);
         // SAFETY: stat_led installed in bringup; main-loop sole accessor.
         let led = unsafe { crate::runtime::Drivers::stat_led() };
         led.set_pattern(crate::runtime::stat::pattern(
-            lamp_test.running(Monotonic.ticks()),
+            flash.running(now),
+            lamp_test.running(now),
             fault_code,
             data_flags,
         ));
@@ -172,19 +192,11 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
         // transport ISRs, so masking the bus level is what makes this
         // main-loop reach-in non-aliasing. Flash writes stay out of the ISR
         // bodies -- the stall is lethal under a live control loop.
-        let reboot: Option<BootMode> =
-            pfic::mask_bus(|| unsafe { crate::runtime::Drivers::bus() }.take_reboot());
-        if let Some(mode) = reboot {
-            let bootloader = matches!(mode, BootMode::Bootloader);
-            // The host follows the servo into its bootloader at the live
-            // rate, a rescue floor included (protocol sec 9.6).
-            #[cfg(target_arch = "riscv32")]
-            if bootloader {
-                let baud = pfic::mask_bus(|| unsafe { crate::runtime::Drivers::bus() }.rate());
-                crate::runtime::boot::store_baud(baud);
-            }
-            flash::set_boot_mode(bootloader);
-            pfic::software_reset();
+        #[cfg(target_arch = "riscv32")]
+        if let Some(reboot) =
+            pfic::mask_bus(|| unsafe { crate::runtime::Drivers::bus() }.take_reboot())
+        {
+            crate::runtime::boot::reboot(reboot);
         }
 
         // Rescue sampler (protocol sec 9.1). The break detector wakes once
