@@ -31,10 +31,10 @@ const OSC_CRC_POLY: u16 = 0x8005;
 
 /// Bounded drain spin between successive feeds (the engine runs ~8x wire
 /// speed, F6). An expiry leaves a partial accumulator -> the frame fails CRC
-/// and drops, which is the sanctioned "spin miss = fail" outcome (protocol sec 3.2).
+/// and drops: a spin miss fails the frame and never ships a wrong one.
 const FEED_DRAIN_SPIN: u32 = 4096;
 
-/// The snapshot buffer (protocol sec 4.2): a reply's header and payload are
+/// The snapshot buffer (transport sec 4): a reply's header and payload are
 /// staged here once, and both the CRC feed (CH3) and the wire arm (CH4)
 /// stream the copy - the reply CRC covers exactly the transmitted bytes. RX
 /// CRC feeds the ring directly (no staging), so this holds only one reply's
@@ -150,7 +150,7 @@ impl bus::CrcEngine for Crc {
         // freezes CNTR nonzero, so every later drain spin runs its full
         // backstop budget (~2.1 ms) -- and a killed CH6
         // snapshot copy ships a stale reply tail (the wire arms read it,
-        // protocol sec 4.2). Left alone, in-flight transfers drain to zero in us.
+        // transport sec 4). Left alone, in-flight transfers drain to zero in us.
         SPI1.ctlr1().write_value(Self::ctlr1(false));
         SPI1.ctlr1().write_value(Self::ctlr1(true));
     }
@@ -175,7 +175,7 @@ impl bus::CrcEngine for Crc {
         // see `hal::dma`). The wire (CH4) reads it too but only reaches the
         // payload arm byte-times later, by which point this us-scale copy is
         // long done. Only the LAST span's arm stays in flight: a gathered
-        // read (protocol sec 5.2) drains the one before re-pointing the
+        // read (protocol sec 4.2) drains the one before re-pointing the
         // channel (bounded; M2M outruns this spin by design). CH6 is the
         // kernel's only while the lane is lent, when no reply is staged
         // (`copy`), so whole-register writes, no critical section.

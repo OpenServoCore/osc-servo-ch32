@@ -211,7 +211,7 @@ It exports the commit to one fixed path, so one commit always links one layout; 
 
 | Instrument | Image | Measures |
 | --- | --- | --- |
-| `tick_load_mean_q15` ([protocol sec 5.9](https://github.com/OpenServoCore/osc-protocol/blob/main/docs/specification.md)) | release | the tick's mean share of the period; every build carries it |
+| `tick_load_mean_q15` ([kernel sec 4.6](https://github.com/OpenServoCore/osc-servo-core/blob/main/docs/osc-servo-kernel.md#46-health)) | release | the tick's mean share of the period; every build carries it |
 | `budgets` hardware test ([`osc-bench tests/hardware/budgets.rs`](https://github.com/OpenServoCore/osc-bench/blob/main/tests/hardware/budgets.rs)) | bench (`--bench`) | the budget probe's maximum and mean per kernel phase and drive arm, bus body and frame type, held against the budget table |
 
 The budget table ([`osc-servo-core src/budget/mod.rs`](https://github.com/OpenServoCore/osc-servo-core/blob/main/src/budget/mod.rs)) is shared by the probe, the hardware test and the DES (discrete-event simulator). A row changes only with its evidence, in the same change ([kernel sec 4.3](https://github.com/OpenServoCore/osc-servo-core/blob/main/docs/osc-servo-kernel.md#43-row-changes)). [testing.md](https://github.com/OpenServoCore/osc-integration/blob/main/docs/testing.md#gear-3-in-detail) describes how to run the test.

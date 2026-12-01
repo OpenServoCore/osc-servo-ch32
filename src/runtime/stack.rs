@@ -59,11 +59,9 @@ pub fn paint() -> Scan {
     unsafe { core::arch::asm!("mv {}, sp", out(reg) sp) };
     let words = (sp - MARGIN).saturating_sub(bottom) / 4;
     let p = bottom as *mut u32;
-    for i in 0..words {
-        // SAFETY: between the end of `.bss` and the live stack: RAM nothing
-        // owns until the stack grows into it.
-        unsafe { p.add(i).write_volatile(PAINT) };
-    }
+    // SAFETY: between the end of `.bss` and the live stack: RAM nothing
+    // owns until the stack grows into it.
+    unsafe { core::slice::from_raw_parts_mut(p, words) }.fill(PAINT);
     // SAFETY: the span is RAM for the program's life.
     unsafe { Scan::new(p, words) }
 }

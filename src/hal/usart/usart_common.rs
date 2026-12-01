@@ -111,7 +111,7 @@ pub fn init_tx_only(r: Regs, brr: u32) {
 
 /// Live BRR write -- no UE bounce. Caller must ensure no TX/RX is in flight
 /// (retuning mid-byte garbages the wire); the driver applies baud changes
-/// only on an idle bus (protocol sec 4.2 deferred config). The UE bounce
+/// only on an idle bus (deferred config, transport sec 3). The UE bounce
 /// is avoided for cause: dropping UE re-latches the HDSEL TX output to the
 /// inactive-AF level (0), and through the AF_OD listening pin that clamps
 /// the whole bus until the next own-TX (measured; the break-framing

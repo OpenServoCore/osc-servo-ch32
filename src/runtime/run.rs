@@ -87,7 +87,7 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
         ));
         led.poll();
 
-        // Publish transport health into the telemetry region (protocol sec 5.3 layer 1:
+        // Publish transport health into the telemetry region (protocol sec 4.3 layer 1:
         // dropped frames are counted, never answered), and the TEL rows the
         // kernel dropped. The mask makes the `bus()` reach-in non-aliasing
         // (the bus level owns it otherwise) and folds the read-modify-write
@@ -128,7 +128,7 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
             table.set(field::telemetry::health::STACK_FREE_MIN, free);
         }
 
-        // Clock-trim loop (protocol sec 9.3): the transport measures
+        // Clock-trim loop (protocol sec 8.3): the transport measures
         // host-instruction byte cadence ISR-side; the correction lands here,
         // outside any transport ISR. A correction is <= 4 steps (~1%) -- well
         // inside the framing budget vs a crystal host, so trimming over a live
@@ -160,7 +160,7 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
             pfic::mask_bus(|| crate::runtime::statics::SHARED.data_job_publish(job));
         }
 
-        // Deferred reboot (protocol sec 9.5), honored after the ack has drained. The
+        // Deferred reboot (protocol sec 8.5), honored after the ack has drained. The
         // mask is load-bearing: `bus()` is otherwise `&mut`-owned by the
         // transport ISRs, so masking the bus level is what makes this
         // main-loop reach-in non-aliasing. Flash writes stay out of the ISR
@@ -172,7 +172,7 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
             crate::runtime::boot::reboot(reboot);
         }
 
-        // Rescue sampler (protocol sec 9.1). The break detector wakes once
+        // Rescue sampler (protocol sec 8.1). The break detector wakes once
         // per dominant span, a break-length in, so no transport wake can
         // measure a rescue pulse; the slow loop measures it instead, one
         // sample per wfi wake. The pin is read under the same bus mask that

@@ -11,8 +11,8 @@ pub fn confirm() {
     new_app(BootCtl::new()).confirm();
 }
 
-/// Honor a staged REBOOT (protocol sec 9.5): back into the app, or into
-/// the bootloader at the rate the host named (protocol sec 9.6), stored in
+/// Honor a staged REBOOT (protocol sec 8.5): back into the app, or into
+/// the bootloader at the rate the host named (protocol sec 8.6), stored in
 /// META only when it changed.
 pub fn reboot(reboot: Reboot) -> ! {
     let (mode, baud) = match reboot {

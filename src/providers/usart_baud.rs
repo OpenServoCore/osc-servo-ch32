@@ -1,4 +1,4 @@
-//! USART-baud provider (transport sec 2 / protocol sec 9.1) -- binds `UsartBaud` to USART1's
+//! USART-baud provider (transport sec 2 / protocol sec 8.1) -- binds `UsartBaud` to USART1's
 //! BRR register and the break wake's reload. Owns the `BaudRate` -> BRR map;
 //! the driver hands a rate and stays unaware of the divisor.
 

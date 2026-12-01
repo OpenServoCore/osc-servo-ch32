@@ -1,8 +1,8 @@
-//! ConfigStore provider (protocol sec 9.4): the two CONFIG flash slots with
+//! ConfigStore provider: the two CONFIG flash slots with
 //! A/B alternation, the two CALIB slots (calibration plus its tables, own
 //! image, own seq), plus the boot-time overlays. Both `save` and `wipe`
 //! are blocking - the CPU fetch-stalls for every erase/program while code
-//! runs from flash - which is exactly the protocol sec 9.4 contract
+//! runs from flash - which is exactly the protocol sec 8.4 contract
 //! (dispatch's torque gate makes the stall safe, the post-completion ack
 //! makes it visible).
 
@@ -106,11 +106,7 @@ fn program(addr: u32, segs: &[&[u8]]) -> Result<(), StoreError> {
     let s = stored(addr, total);
     let mut off = 0;
     for seg in segs {
-        // Element-wise: slice `==` is a `memcmp` call.
-        if !s
-            .get(off..off + seg.len())
-            .is_some_and(|r| r.iter().eq(seg.iter()))
-        {
+        if s.get(off..off + seg.len()) != Some(*seg) {
             return Err(StoreError);
         }
         off += seg.len();
@@ -247,7 +243,7 @@ impl osc_servo_core::ConfigStore for ConfigStore {
         }
         for (base, len) in IMAGES {
             for slot in [Slot::A, Slot::B] {
-                if stored(base(slot), len).iter().any(|&b| b != 0xFF) {
+                if !tinyslice::all_eq(stored(base(slot), len), 0xFF) {
                     return Err(StoreError);
                 }
             }

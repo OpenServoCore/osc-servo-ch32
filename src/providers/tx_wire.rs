@@ -1,4 +1,4 @@
-//! TX-wire provider (protocol sec 4.2): the break and one DMA1_CH4 arm at a
+//! TX-wire provider (transport sec 4): the break and one DMA1_CH4 arm at a
 //! time. Arm completion surfaces as the USART1 TC ISR (shifter empty), never
 //! a CH4 TC, so deferred config can never garble in-flight bits.
 //!

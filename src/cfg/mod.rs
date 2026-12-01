@@ -25,7 +25,7 @@ pub struct BoardConfig {
     pub defaults: ConfigDefaults,
     pub protection: ProtectionDefaults,
     pub characterization: Characterization,
-    /// Identity the board stamps into the RO block (protocol sec 5.4); the
+    /// Identity the board stamps into the RO block; the
     /// firmware version comes from `osc_servo_core::FIRMWARE_VERSION`, not here.
     pub model: u16,
     pub hw_rev: u8,

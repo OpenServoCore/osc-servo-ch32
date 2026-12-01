@@ -1,4 +1,4 @@
-//! Deadline provider (protocol sec 4.1) -- SysTick's free-running CNT for
+//! Deadline provider (transport sec 4) -- SysTick's free-running CNT for
 //! `now()`, its 32-bit CMP + STIE compare for the wake.
 //!
 //! The compare is EQUALITY-ONLY: CNTIF latches when CNT counts up through
@@ -9,7 +9,7 @@
 //! races CNT by a few HCLK cycles -- is caught by the post-arm recheck and
 //! converted into a PFIC software pend (`pend_systick`), which dispatches
 //! the same vector without needing the comparator. The mux due-checks every
-//! wake against fresh `now` (protocol sec 4.1), so an extra wake is harmless.
+//! wake against fresh `now` (transport sec 4), so an extra wake is harmless.
 
 use osc_servo_drivers::traits::bus::{self, tick_reached};
 

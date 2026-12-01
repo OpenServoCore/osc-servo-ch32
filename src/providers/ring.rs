@@ -1,8 +1,8 @@
-//! RX ring provider (protocol sec 4.1) -- binds `RxRing` to DMA1_CH5, the
+//! RX ring provider (transport sec 5.2) -- binds `RxRing` to DMA1_CH5, the
 //! USART1 RX byte ring armed once at boot and read as a counted cursor.
 //!
 //! The ring is `#[repr(align(2))]`: an even base is load-bearing so every
-//! frame anchor lands halfword-aligned for the SPI-CRC engine (protocol sec 3.2), and
+//! frame anchor lands halfword-aligned for the SPI-CRC engine, and
 //! V006 DMA cannot feed an odd address anyway (F12).
 
 use core::cell::SyncUnsafeCell;
@@ -11,7 +11,7 @@ use osc_servo_drivers::traits::bus;
 
 use crate::hal::dma;
 
-/// Ring depth (protocol sec 11): must exceed the 258 B max frame with lap margin.
+/// Ring depth: must exceed the 258 B max frame with lap margin.
 const RING_LEN: usize = 512;
 
 #[repr(align(2))]
