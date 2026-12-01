@@ -11,9 +11,9 @@
 //!   loaded set holds a zero Ke, cap or ceiling,
 //! - dark when healthy.
 
+use osc_servo_abi::table::control::Mode;
 use osc_servo_core::kernel::TICK_HZ;
 use osc_servo_core::kernel::phases::loops::faults::CODE_NONE;
-use osc_servo_core::regions::control::Mode;
 use osc_servo_drivers::led::Pattern;
 use osc_servo_drivers::traits::Monotonic as _;
 

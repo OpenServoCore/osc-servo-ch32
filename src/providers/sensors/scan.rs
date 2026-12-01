@@ -43,8 +43,8 @@
 use core::cell::SyncUnsafeCell;
 use core::mem::{offset_of, size_of};
 
-use osc_servo_core::regions::TelemetryTick;
-use osc_servo_core::regions::burst::{FRAME_MAX, chans};
+use osc_servo_abi::table::TelemetryTick;
+use osc_servo_abi::table::burst::{FRAME_MAX, chans};
 
 use crate::hal::clocks::{ADCCLK_HZ, TIM_CLK_HZ};
 use crate::hal::{adc, dma, timer};
@@ -397,7 +397,7 @@ pub(super) fn shunt_injected() -> u16 {
 mod tests {
     extern crate std;
 
-    use osc_servo_core::regions::burst::frame_len;
+    use osc_servo_abi::table::burst::frame_len;
 
     use super::*;
 

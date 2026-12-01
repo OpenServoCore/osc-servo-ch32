@@ -2,7 +2,7 @@
 //! the `BoardConfig` literal at compile time, calls into bringup, confirms the
 //! boot, installs the kernel + IRQs, and enters the main loop.
 
-use osc_servo_core::RegionStorageRaw;
+use osc_servo_abi::table::field;
 use osc_servo_drivers::traits::Monotonic as _;
 
 use crate::cfg::{BoardConfig, Precomputed, chip};
@@ -59,33 +59,21 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
         //
         // STAT lamp (`runtime::stat`). The `wfi` wake cadence is the poll
         // cadence: the 20 kHz kernel tick at the slowest.
-        // SAFETY: table storage is 'static; single-byte volatile loads, and
-        // a write landing from an ISR mid-pair costs one stale pass.
-        let (fault_code, refused_modes) = unsafe {
-            let state = &raw const (*crate::runtime::statics::SHARED.table.region_ptr())
-                .telemetry
-                .state;
-            (
-                (&raw const (*state).fault_code).read_volatile(),
-                (&raw const (*state).refused_modes).read_volatile(),
-            )
-        };
+        // A write landing from an ISR between the two loads costs one stale
+        // pass.
+        let table = &crate::runtime::statics::SHARED.table;
+        let fault_code = table.get(field::telemetry::state::FAULT_CODE);
+        let refused_modes = table.get(field::telemetry::state::REFUSED_MODES);
         // A host flash request (`bench_lamp_ticks`) is taken and zeroed
         // here. The mask folds the take against a commit landing from the
         // bus, which is the field's only other writer.
         let flash_ticks = pfic::mask_bus(|| {
-            // SAFETY: table storage is 'static; the bus level is masked.
-            unsafe {
-                let field = &raw mut (*crate::runtime::statics::SHARED.table.region_ptr())
-                    .control
-                    .stat
-                    .bench_lamp_ticks;
-                let ticks = field.read_volatile();
-                if ticks != 0 {
-                    field.write_volatile(0);
-                }
-                ticks
+            let f = field::control::stat::BENCH_LAMP_TICKS;
+            let ticks = table.get(f);
+            if ticks != 0 {
+                table.set(f, 0);
             }
+            ticks
         });
         let now = Monotonic.ticks();
         flash.request(now, flash_ticks);
@@ -109,44 +97,35 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
             // SAFETY: bus installed in bringup; the bus level is masked.
             let diag = unsafe { crate::runtime::Drivers::bus() }.diag();
             let tel_drops = crate::runtime::statics::TEL_CHANNEL.drops();
-            // SAFETY: table storage is 'static; field access is volatile and
-            // bus-masked, mirroring the sample_tick idiom in `isr.rs`.
-            unsafe {
-                let table = crate::runtime::statics::SHARED.table.region_ptr();
-                let common = &raw mut (*table).telemetry.common;
-                let tel = &raw mut (*table).telemetry.health.tel_drop_count;
-                tel.write_volatile(
-                    tel.read_volatile()
-                        .wrapping_add(tel_drops.wrapping_sub(tel_published)),
-                );
-                let crc = &raw mut (*common).crc_fail_count;
-                crc.write_volatile(
-                    crc.read_volatile()
-                        .wrapping_add(diag.crc_fail_count.wrapping_sub(published.crc_fail_count)),
-                );
-                let drops = &raw mut (*common).framing_drop_count;
-                drops.write_volatile(
-                    drops.read_volatile().wrapping_add(
-                        diag.framing_drop_count
-                            .wrapping_sub(published.framing_drop_count),
-                    ),
-                );
-            }
+            let tel = field::telemetry::health::TEL_DROP_COUNT;
+            table.set(
+                tel,
+                table
+                    .get(tel)
+                    .wrapping_add(tel_drops.wrapping_sub(tel_published)),
+            );
+            let crc = field::telemetry::common::CRC_FAIL_COUNT;
+            table.set(
+                crc,
+                table
+                    .get(crc)
+                    .wrapping_add(diag.crc_fail_count.wrapping_sub(published.crc_fail_count)),
+            );
+            let drops = field::telemetry::common::FRAMING_DROP_COUNT;
+            table.set(
+                drops,
+                table.get(drops).wrapping_add(
+                    diag.framing_drop_count
+                        .wrapping_sub(published.framing_drop_count),
+                ),
+            );
             published = diag;
             tel_published = tel_drops;
         });
 
         #[cfg(target_arch = "riscv32")]
         if let Some(free) = stack.step() {
-            // SAFETY: table storage is 'static; the main loop is the only
-            // writer of this read-only field.
-            unsafe {
-                (&raw mut (*crate::runtime::statics::SHARED.table.region_ptr())
-                    .telemetry
-                    .health
-                    .stack_free_min)
-                    .write_volatile(free);
-            }
+            table.set(field::telemetry::health::STACK_FREE_MIN, free);
         }
 
         // Clock-trim loop (protocol sec 9.3): the transport measures
@@ -162,15 +141,7 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
         });
         if let Some(total) = trim {
             rcc::apply_clock_trim(total);
-            // SAFETY: table storage is 'static; single-byte volatile store
-            // to a read-only field (regmap can't race it).
-            unsafe {
-                (&raw mut (*crate::runtime::statics::SHARED.table.region_ptr())
-                    .telemetry
-                    .common
-                    .trim_steps)
-                    .write_volatile(total);
-            }
+            table.set(field::telemetry::common::TRIM_STEPS, total);
         }
 
         // Shunt-burst page copy: republishes one page of the frozen capture

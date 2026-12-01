@@ -23,13 +23,13 @@ use core::sync::atomic::compiler_fence;
 
 use portable_atomic::{AtomicU8, Ordering};
 
-use osc_servo_core::estimator::window;
-use osc_servo_core::kernel::phases::loops::limits::flag;
-use osc_servo_core::regions::burst::{
+use osc_servo_abi::table::burst::{
     BURST_LEN, PAGE_MID_COPY, chans, dir, frame_len, page_span, state,
 };
-use osc_servo_core::regions::{ControlTable, Mode};
-use osc_servo_core::{ControlIo as _, Motor as _, MotorCmd, RegionStorageRaw, Shared};
+use osc_servo_abi::table::{ConfigPosPhys, ConfigPosSoft, Mode, field};
+use osc_servo_core::estimator::window;
+use osc_servo_core::kernel::phases::loops::limits::flag;
+use osc_servo_core::{ControlIo as _, ControlTableCell, Motor as _, MotorCmd, Shared};
 
 use crate::cfg::chip;
 use crate::hal::clocks::HCLK_HZ;
@@ -112,6 +112,13 @@ fn fsm() -> &'static mut Fsm {
     unsafe { &mut *FSM.get() }
 }
 
+// Applied volts (duty x rail) a shunt-burst step may drive. A burst runs
+// past the current limit on purpose, so what bounds its load on the teeth is
+// the impulse the rotor takes in one half window: class-absolute, not a
+// multiple of the user's limit. Reaches the chip in vcounts through
+// `vmotor_counts`.
+pub const BURST_MAX_MV: u16 = 3200;
+
 /// Bringup, pre-IRQ: the board's burst volts cap
 /// (`Precomputed::burst_v_max_counts`).
 pub fn install(v_max_counts: u16) {
@@ -135,10 +142,9 @@ fn dir_now() -> u8 {
 }
 
 #[inline]
-fn publish_state(p: *mut ControlTable, s: u8) {
+fn publish_state(t: &ControlTableCell, s: u8) {
     STATE.store(s, Ordering::Relaxed);
-    // SAFETY: BURST is RO to the host, so this context is its sole writer.
-    unsafe { (&raw mut (*p).burst.window.burst_state).write_volatile(s) };
+    t.set(field::burst::window::BURST_STATE, s);
 }
 
 /// At least the spacing has passed between the arm at `armed_at` and `now`,
@@ -153,16 +159,14 @@ fn spaced(now: u32, armed_at: u32) -> bool {
 /// tick reads only the state and the `burst_arm` byte.
 #[inline(always)]
 pub fn poll_arm(shared: &Shared) {
-    let p = shared.table.region_ptr();
+    let t = &shared.table;
     let s = STATE.load(Ordering::Relaxed);
-    // SAFETY: transport-owned (bus-level) field, read raw-volatile without
-    // forming `&T` -- the kernel's own contract for CONTROL/CONFIG reads.
-    let arm = unsafe { (&raw const (*p).control.burst.burst_arm).read_volatile() };
+    let arm = t.get(field::control::burst::BURST_ARM);
     if s == state::IDLE && arm != 1 {
         return;
     }
     core::hint::cold_path();
-    handshake(p, s, arm);
+    handshake(t, s, arm);
 }
 
 /// The position the endstop walls judge, in the table's counts, so a burst
@@ -171,94 +175,90 @@ pub fn poll_arm(shared: &Shared) {
 /// `theta_hat_q16` at its boot 0; there the raw sample is the kernel's
 /// position.
 #[inline(always)]
-fn wall_pos(p: *const ControlTable) -> i32 {
-    // SAFETY: published by the kernel, which runs in the handshake's context.
-    unsafe {
-        #[cfg(not(feature = "experiment"))]
-        let pos = (&raw const (*p).telemetry.estimates.theta_hat_q16).read_volatile() >> 16;
-        #[cfg(feature = "experiment")]
-        let pos = (&raw const (*p).telemetry.tick.pos).read_volatile() as i32;
-        pos
-    }
+fn wall_pos(t: &ControlTableCell) -> i32 {
+    #[cfg(not(feature = "experiment"))]
+    let pos = t.get(field::telemetry::estimates::THETA_HAT_Q16) >> 16;
+    #[cfg(feature = "experiment")]
+    let pos = t.get(field::telemetry::tick::POS) as i32;
+    pos
 }
 
 #[inline(never)]
 #[rustc_align(4)]
-fn handshake(p: *mut ControlTable, s: u8, arm: u8) {
+fn handshake(t: &ControlTableCell, s: u8, arm: u8) {
     let f = fsm();
     match s {
         state::IDLE => {
-            // SAFETY: as in `poll_arm`; `sample_tick` is published by the
-            // tick ISR, which is this same context.
-            let (req, life, tel_count, lim_cfg, loop_cur, faults, now) = unsafe {
-                (
-                    (&raw const (*p).control.burst).read_volatile(),
-                    (&raw const (*p).control.lifecycle).read_volatile(),
-                    (&raw const (*p).control.tel.tel_count).read_volatile(),
-                    (&raw const (*p).config.limits).read_volatile(),
-                    (&raw const (*p).config.loop_current).read_volatile(),
-                    (&raw const (*p).telemetry.common.fault_flags).read_volatile(),
-                    (&raw const (*p).telemetry.tick.sample_tick).read_volatile(),
-                )
+            use field::{config as cfg, control as ctl, telemetry as tel};
+            // `sample_tick` is published by the tick ISR, and `vbus_counts`
+            // and `limit_flags` by the kernel, both this same context.
+            let duty_q15 = t.get(ctl::burst::BURST_DUTY_Q15);
+            let burst_chans = t.get(ctl::burst::BURST_CHANS);
+            let torque_enable = t.get(ctl::lifecycle::TORQUE_ENABLE);
+            let mode = t.get(ctl::lifecycle::MODE);
+            let tel_count = t.get(ctl::tel::TEL_COUNT);
+            let drive_polarity = t.get(cfg::limits::DRIVE_POLARITY);
+            let duty_max_q15 = t.get(cfg::loop_current::DUTY_MAX_Q15);
+            let faults = t.get(tel::common::FAULT_FLAGS);
+            let now = t.get(tel::tick::SAMPLE_TICK);
+            let vbus = t.get(tel::estimates::VBUS_COUNTS);
+            let pos = wall_pos(t);
+            let soft = ConfigPosSoft {
+                pos_min_soft_counts: t.get(cfg::pos_soft::POS_MIN_SOFT_COUNTS),
+                pos_max_soft_counts: t.get(cfg::pos_soft::POS_MAX_SOFT_COUNTS),
             };
-            // SAFETY: as above; `vbus_counts` and `limit_flags` are
-            // published by the kernel, which runs in this same context.
-            let (vbus, pos, soft, phys, limit_flags) = unsafe {
-                (
-                    (&raw const (*p).telemetry.estimates.vbus_counts).read_volatile(),
-                    wall_pos(p),
-                    (&raw const (*p).config.pos_soft).read_volatile(),
-                    (&raw const (*p).config.pos_phys).read_volatile(),
-                    (&raw const (*p).telemetry.state.limit_flags).read_volatile(),
-                )
+            let phys = ConfigPosPhys {
+                pos_min_phys_counts: t.get(cfg::pos_phys::POS_MIN_PHYS_COUNTS),
+                pos_max_phys_counts: t.get(cfg::pos_phys::POS_MAX_PHYS_COUNTS),
             };
+            let limit_flags = t.get(tel::state::LIMIT_FLAGS);
             let travel = soft.or_stops(&phys);
             let (lo, hi) = (travel.pos_min_soft_counts, travel.pos_max_soft_counts);
             // A burst runs past the current limit, the kernel limiter is not
             // ticking under it and a host can re-arm at will: the arm is what
             // bounds the rotor impulse (volts) and its rate (spacing), and a
             // seated burst takes the stall permit's grant, not its request.
-            let volts = (req.burst_duty_q15.unsigned_abs() as u32 * vbus as u32) >> 15;
-            let armable = life.torque_enable
-                && life.mode == Mode::OpenLoop
+            let volts = (duty_q15.unsigned_abs() as u32 * vbus as u32) >> 15;
+            let armable = torque_enable
+                && mode == Mode::OpenLoop
                 // nonzero only while a TEL burst is armed or streams: the
                 // bus zeroes it when the arm ends
                 && tel_count == 0
                 && faults == 0
-                && req.burst_chans & !chans::ALL == 0
+                && burst_chans & !chans::ALL == 0
                 && spaced(now, f.armed_at)
                 && volts <= f.v_max_counts as u32
                 && (limit_flags & flag::PERMIT != 0 || (pos > lo && pos < hi));
             if !armable {
-                publish_state(p, state::REJECTED);
+                publish_state(t, state::REJECTED);
                 return;
             }
             // The field rule already caps |duty_q15| at duty_max_q15; clamping
             // again costs one tick and cannot be skipped by a stale rule.
-            let max = loop_cur.duty_max_q15.min(i16::MAX as u16) as i32;
-            let duty = (req.burst_duty_q15 as i32).max(-max).min(max) as i16;
-            f.duty_q15 = if lim_cfg.drive_polarity { duty } else { -duty };
-            f.chans = req.burst_chans;
+            let max = duty_max_q15.min(i16::MAX as u16) as i32;
+            let duty = (duty_q15 as i32).max(-max).min(max) as i16;
+            f.duty_q15 = if drive_polarity { duty } else { -duty };
+            f.chans = burst_chans;
             f.settle = BURST_SETTLE_TICKS;
             f.armed_at = now;
-            publish_state(p, state::ARMED);
+            publish_state(t, state::ARMED);
         }
         state::ARMED => {
             if arm != 1 {
-                publish_state(p, state::IDLE);
+                publish_state(t, state::IDLE);
                 return;
             }
             f.settle = f.settle.saturating_sub(1);
             if f.settle == 0 {
-                launch(p);
+                launch(t);
             }
         }
         state::DONE | state::REJECTED => {
             if arm == 0 {
-                publish_state(p, state::IDLE);
+                publish_state(t, state::IDLE);
             }
         }
-        _ => publish_state(p, state::IDLE),
+        _ => publish_state(t, state::IDLE),
     }
 }
 
@@ -268,15 +268,15 @@ fn handshake(p: *mut ControlTable, s: u8, arm: u8) {
 #[inline(never)]
 #[rustc_align(4)]
 pub fn on_dma_event(shared: &Shared) {
-    let p = shared.table.region_ptr();
+    let t = &shared.table;
     if dma::is_ht_flag(CH) {
         dma::clear_ht_flag(CH);
-        step(p);
+        step(t);
     }
     if dma::is_tc_flag(CH) {
         dma::clear_tc_flag(CH);
         restore();
-        publish_state(p, state::DONE);
+        publish_state(t, state::DONE);
     }
 }
 
@@ -286,7 +286,7 @@ pub fn on_dma_event(shared: &Shared) {
 /// resets a frame slot mid-capture and slips the sample grid once a period.
 /// That is also why `burst_start_cnt` / `burst_start_dir` record the phase of the
 /// launch write itself rather than the phase of the tick that led to it.
-fn launch(p: *mut ControlTable) {
+fn launch(t: &ControlTableCell) {
     let f = fsm();
     // Source first, channel second: a request can only latch if it is
     // GENERATED while the channel is disabled, so shutting CTLR2.DMA before
@@ -322,27 +322,24 @@ fn launch(p: *mut ControlTable) {
         (timer::counter(), dir_now())
     });
 
-    // SAFETY: BURST is RO to the host, so this context is its sole writer.
-    unsafe {
-        let w = &raw mut (*p).burst.window;
-        (&raw mut (*w).burst_start_cnt).write_volatile(cnt);
-        (&raw mut (*w).burst_start_dir).write_volatile(dir);
-        (&raw mut (*w).burst_pwm_period_ticks).write_volatile(timer::period());
-        (&raw mut (*w).burst_samples_len).write_volatile(BURST_LEN as u16);
-        (&raw mut (*w).burst_step_index).write_volatile(0);
-        (&raw mut (*w).burst_restore_dir).write_volatile(dir::DOWN);
-        (&raw mut (*w).burst_chans_echo).write_volatile(f.chans);
-        (&raw mut (*w).burst_frame_len).write_volatile(len);
-        // No page of this capture is published yet; a host reading before its
-        // first page write must not be handed the previous capture's page.
-        (&raw mut (*w).burst_page_echo).write_volatile(PAGE_MID_COPY);
-    }
-    publish_state(p, state::CAPTURING);
+    use field::burst::window as w;
+    t.set(w::BURST_START_CNT, cnt);
+    t.set(w::BURST_START_DIR, dir);
+    t.set(w::BURST_PWM_PERIOD_TICKS, timer::period());
+    t.set(w::BURST_SAMPLES_LEN, BURST_LEN as u16);
+    t.set(w::BURST_STEP_INDEX, 0);
+    t.set(w::BURST_RESTORE_DIR, dir::DOWN);
+    t.set(w::BURST_CHANS_ECHO, f.chans);
+    t.set(w::BURST_FRAME_LEN, len);
+    // No page of this capture is published yet; a host reading before its
+    // first page write must not be handed the previous capture's page.
+    t.set(w::BURST_PAGE_ECHO, PAGE_MID_COPY);
+    publish_state(t, state::CAPTURING);
 }
 
 /// Half-transfer: apply the step. OCPE is set, so the CCR write latches at the
 /// next update event, <= 25 us out and never mid-pulse.
-fn step(p: *mut ControlTable) {
+fn step(t: &ControlTableCell) {
     let f = fsm();
     // SAFETY: the kernel is not ticking (the park stopped the injected
     // trigger it enters on) and this vector shares its level.
@@ -354,8 +351,7 @@ fn step(p: *mut ControlTable) {
     });
     // Measured, not assumed: the ISR entry latency lands in the index.
     let at = BURST_LEN as u16 - dma::remaining(CH);
-    // SAFETY: BURST is RO to the host, so this context is its sole writer.
-    unsafe { (&raw mut (*p).burst.window.burst_step_index).write_volatile(at) };
+    t.set(field::burst::window::BURST_STEP_INDEX, at);
 }
 
 /// Put the scan back, unconditionally.
@@ -408,29 +404,27 @@ pub fn poll_page(shared: &Shared) {
     if STATE.load(Ordering::Relaxed) != state::DONE {
         return;
     }
-    let p = shared.table.region_ptr();
-    // SAFETY: `burst_page` is transport-owned, read raw-volatile; the BURST window
-    // is RO to the host and written only here and from the PFIC HIGH vectors,
-    // which touch nothing in it while Done stands.
-    unsafe {
-        let page = (&raw const (*p).control.burst.burst_page).read_volatile();
-        if (&raw const (*p).burst.window.burst_page_echo).read_volatile() == page {
-            return;
-        }
-        let Some((from, to)) = page_span(page) else {
-            return;
-        };
-        let w = &raw mut (*p).burst.window;
-        (&raw mut (*w).burst_page_echo).write_volatile(PAGE_MID_COPY);
-        compiler_fence(Ordering::SeqCst);
-        let src = BURST_BUF.get() as *const u16;
-        let dst = (&raw mut (*w).burst_samples) as *mut u16;
-        for (i, at) in (from..to).enumerate() {
-            dst.add(i).write_volatile(src.add(at).read_volatile());
-        }
-        compiler_fence(Ordering::SeqCst);
-        (&raw mut (*w).burst_page_echo).write_volatile(page);
+    use field::burst::window as w;
+    let t = &shared.table;
+    // The BURST window is RO to the host and written only here and from the
+    // PFIC HIGH vectors, which touch nothing in it while Done stands.
+    let page = t.get(field::control::burst::BURST_PAGE);
+    if t.get(w::BURST_PAGE_ECHO) == page {
+        return;
     }
+    let Some((from, to)) = page_span(page) else {
+        return;
+    };
+    t.set(w::BURST_PAGE_ECHO, PAGE_MID_COPY);
+    compiler_fence(Ordering::SeqCst);
+    let src = BURST_BUF.get() as *const u16;
+    for (dst, at) in w::BURST_SAMPLES.elems().zip(from..to) {
+        // SAFETY: `page_span` keeps `at` inside the capture buffer, which
+        // the DMA stopped writing at Done.
+        t.set(dst, unsafe { src.add(at).read_volatile() });
+    }
+    compiler_fence(Ordering::SeqCst);
+    t.set(w::BURST_PAGE_ECHO, page);
 }
 
 #[cfg(test)]
@@ -439,8 +433,9 @@ mod tests {
 
     use std::sync::{Mutex, MutexGuard};
 
-    use osc_servo_core::RegionStorage as _;
-    use osc_servo_core::regions::config::{BURST_MAX_MV, vmotor_counts};
+    use crate::test_support::WholeTable;
+    use osc_servo_abi::table::config::vmotor_counts;
+    use osc_servo_core::ControlTable;
 
     use super::*;
 
@@ -478,7 +473,7 @@ mod tests {
         };
         install(V_MAX);
         let shared = Shared::new();
-        shared.table.with_mut(|t| {
+        shared.table.with_table_mut(|t| {
             t.control.lifecycle.torque_enable = true;
             t.control.lifecycle.mode = Mode::OpenLoop;
             t.config.limits.drive_polarity = true;
@@ -504,7 +499,7 @@ mod tests {
 
     impl Rig {
         fn set(&self, f: impl FnOnce(&mut ControlTable)) {
-            self.shared.table.with_mut(f);
+            self.shared.table.with_table_mut(f);
         }
 
         /// One kernel tick as the ISR runs it: `sample_tick` advances, then
@@ -524,7 +519,7 @@ mod tests {
                 t.control.burst.burst_arm = 1;
             });
             self.tick();
-            self.shared.table.with(|t| t.burst.window.burst_state)
+            self.shared.table.with_table(|t| t.burst.window.burst_state)
         }
 
         /// Drop the arm; one tick returns the FSM to IDLE.

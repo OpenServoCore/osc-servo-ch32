@@ -13,7 +13,7 @@
 
 use core::cell::SyncUnsafeCell;
 
-use osc_servo_core::{BaudRate, RegionStorage};
+use osc_servo_core::BaudRate;
 use osc_servo_drivers::bus::ServoBus;
 use osc_servo_drivers::led::Led;
 use osc_servo_drivers::traits::bus::Providers;
@@ -79,9 +79,8 @@ impl Drivers {
     /// seeded + saved image overlaid); `ServoBus::new` applies the
     /// effective baud to the live BRR and break-wake reload.
     ///
-    /// Out of line: the bus's construction is a memcpy call, allowed for
-    /// bringup by name (`.github/check-no-mem.sh`); inlined it would land
-    /// in `__run` beside the main loop.
+    /// Out of line: inlined, the bus's construction (a memcpy call) would
+    /// land in `__run` beside the main loop.
     #[inline(never)]
     pub unsafe fn install(w: &BoardWiring) {
         // SAFETY: see fn doc.
@@ -95,13 +94,13 @@ impl Drivers {
 
         // The table is the comms authority here -- a saved image's id/baud
         // must be what the bus comes up as, not the board defaults.
-        let (id, baud_idx, deadline_us) = crate::runtime::statics::SHARED.table.with(|t| {
-            (
-                t.config.common.id,
-                t.config.common.baud_rate_idx,
-                t.config.common.response_deadline_us,
-            )
-        });
+        use osc_servo_abi::table::field::config::common as c;
+        let t = &crate::runtime::statics::SHARED.table;
+        let (id, baud_idx, deadline_us) = (
+            t.get(c::ID),
+            t.get(c::BAUD_RATE_IDX),
+            t.get(c::RESPONSE_DEADLINE_US),
+        );
         // Image parse gates enum UB only; a corrupt-but-CRC-valid idx falls
         // back to the always-reachable rescue floor instead of panicking.
         let baud = BaudRate::from_idx(baud_idx).unwrap_or(BaudRate::RESCUE);

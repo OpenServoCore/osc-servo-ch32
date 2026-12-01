@@ -1,5 +1,5 @@
 use ch32_metapac::{adc::vals::Extsel, dma::vals::Dir};
-use osc_servo_core::{CalibSense, CalibSenseExt, ConfigDefaults};
+use osc_servo_core::{CalibSense, CalibSenseExt, ConfigDefaults, SeedIdentity};
 
 use crate::hal::{
     adc, afio, delay_ms, dma, esig,
@@ -55,6 +55,13 @@ pub fn bringup(
     // Sole writer to CONFIG: pre-IRQ, pre-`Drivers::install`. Board defaults
     // first, then the saved image overlays them (protocol sec 9.4) -- `Drivers::install`
     // reads the effective comms block from the table.
+    crate::log::debug!(
+        "seed CONFIG: phys=[{}, {}] counts  id={}  baud_idx={}",
+        defaults.pos_min_phys_counts,
+        defaults.pos_max_phys_counts,
+        defaults.id,
+        defaults.baud.as_idx(),
+    );
     SHARED.table.seed_config_defaults(defaults, &pre.protection);
     SHARED.table.seed_identity(model, hw_rev);
     config_store::ConfigStore::boot_load();
@@ -66,9 +73,12 @@ pub fn bringup(
         &calib_sense_ext(calibration, pre),
         pre.pwm_arr,
     );
-    SHARED
-        .table
-        .seed_calib_board(&pre.calib_board, calibration.ntc.site);
+    // SAFETY: bringup, pre-IRQ: no other context touches the table.
+    unsafe {
+        SHARED
+            .table
+            .seed_calib_board(&pre.calib_board, calibration.ntc.site)
+    };
     SHARED.seed_uid(esig::uid());
 
     bring_up_analog_chain(&wiring.current_sense);
@@ -77,14 +87,15 @@ pub fn bringup(
     // Bridge is quiet here: PWM starts at the end of bringup and DRV_EN was
     // parked inactive in `configure_pins`, so the shunt carries no current
     // and both motor terminals float at the divider bias.
-    SHARED
-        .table
-        .seed_current_bias(measure_current_bias(&wiring.current_sense));
-    SHARED.table.seed_vmotor_bias(measure_vmotor_bias(
-        &wiring.sensors,
-        pre.vmotor_bias_nom_counts,
-    ));
-    SHARED.table.seed_vref(measure_vref());
+    let bias = measure_current_bias(&wiring.current_sense);
+    crate::log::debug!("seed current bias: {} counts", bias);
+    SHARED.table.seed_current_bias(bias);
+    let vbias = measure_vmotor_bias(&wiring.sensors, pre.vmotor_bias_nom_counts);
+    crate::log::debug!("seed vmotor bias: {} counts", vbias);
+    SHARED.table.seed_vmotor_bias(vbias);
+    let vref = measure_vref();
+    crate::log::debug!("seed vref: {} counts", vref);
+    SHARED.table.seed_vref(vref);
 
     // SysTick drives both `Monotonic` (LED blinker) and the transport
     // deadline compare. Initialize *after* `bring_up_analog_chain` because

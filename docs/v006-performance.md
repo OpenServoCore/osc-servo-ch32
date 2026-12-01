@@ -133,27 +133,31 @@ A bounds check, an `unwrap` or a checked operation on a hot path that can never 
 
 ---
 
-## 5. No `mem*` builtins
+## 5. `mem*` routines
 
-> **No runtime path calls `memcpy`, `memset`, `memcmp` or `memmove`.**
+> **The servo links tinymem's `memcpy`, `memmove`, `memset`, `memcmp` and `bcmp`, and no hot function calls one unless the gate names it.**
 
-A builtin is a call, a generic dispatch on length and alignment, and an entry no `#[rustc_align]` can pin. [`.github/check-no-mem.sh`](https://github.com/OpenServoCore/open-servo-core/blob/main/.github/check-no-mem.sh) fails the release or bench image when:
+[`tinymem`](https://github.com/OpenServoCore/tinymem) holds the routines as short assembly loops for cores that run from flash with no cache. `osc-servo-ch32` links it through its `tinymem` feature, on by default. The board app picks the shapes: `unrolled-memcpy` (16 byte copies entered by one computed jump, faster than the byte loop from 3 bytes up on the V006), and the byte loop for the rest. The bootloader does not depend on `tinymem`, links no mem routine and is built by its own `cargo build -p`, so no feature of the app reaches it.
 
-- any `compiler_builtins` mem routine is linked, or `memmove`, `memcmp` or `bcmp` is linked at all;
-- a function other than the bringup installers (`statics::install`, `Drivers::install`) calls `memcpy` or `memset`.
+[`.github/check-no-mem.sh`](https://github.com/OpenServoCore/open-servo-core/blob/main/.github/check-no-mem.sh) fails the release or bench image when:
 
-LLVM lowers the aggregate moves that build the statics to `memcpy` and `memset`; [`src/runtime/mem.rs`](../src/runtime/mem.rs) provides both as byte loops for bringup alone.
+- a `compiler_builtins` mem routine is linked, or a `memcpy`, `memmove`, `memset`, `memcmp` or `bcmp` symbol is not tinymem's strong global;
+- a function of the hot list ([`scripts/hot-functions.sh`](https://github.com/OpenServoCore/open-servo-core/blob/main/scripts/hot-functions.sh), the list the alignment gate checks) calls one of them and is not on the script's `allowed` list, where each entry carries its reason;
+- any `memchr` is linked.
 
-Replacements:
+Outside the hot list the plain forms are the rule: a struct assignment, `copy_from_slice`, `fill` and `==` are calls to small routines, and cost a call. On a hot function:
 
 | Need | Form | Example |
 | --- | --- | --- |
-| A word-aligned run | a word loop with volatile reads or writes | the configuration take (`KernelConfig::take`, [`osc-servo-core src/kernel/config.rs`](https://github.com/OpenServoCore/osc-servo-core/blob/main/src/kernel/config.rs)) |
-| A few halfwords | straight-line stores; a loop's setup alone outprices the copy | the TEL row's CPU chunk |
+| A short copy of a run-time count | [`tinyslice`](https://github.com/OpenServoCore/tinyslice)'s capped copy, `copy_nonoverlapping_at_most`: no loop, no call | the TEL row's CPU chunk |
+| A field read whole while the kernel may store it | one volatile access of the field's width (`control_table::units`) | the reply snapshot's CPU ends ([`osc-servo-drivers src/bus/snapshot.rs`](https://github.com/OpenServoCore/osc-servo-drivers/blob/main/src/bus/snapshot.rs)) |
+| A word-aligned run of a constant length | a word loop with volatile reads; the constant count unrolls it | the configuration take (`KernelConfig::take`, [`osc-servo-core src/kernel/config.rs`](https://github.com/OpenServoCore/osc-servo-core/blob/main/src/kernel/config.rs)) |
 | Storage filled before it is read | `MaybeUninit`, so nothing is zeroed | the gather spans in `Dispatcher::read_profile` ([`osc-servo-core src/services/bus/dispatch.rs`](https://github.com/OpenServoCore/osc-servo-core/blob/main/src/services/bus/dispatch.rs)) |
 | A value another context owns | a borrow instead of a move or copy | |
 
-A plain copy loop compiles back into `memcpy`; the volatile access keeps it a loop. Implicit calls count too: struct moves, array initialisation and zeroing, `copy_from_slice`, `fill`, and `==` on arrays.
+Implicit calls count on a hot function too: struct moves, array initialisation and zeroing, `copy_from_slice`, `fill`, and `==` on arrays. A plain copy or fill loop compiles into `memcpy` or `memset`.
+
+The adapter (`osc-host-ch32`, `osc-adapter-wchlinke`) does not link `tinymem` and keeps `compiler_builtins`' word routines: its copies run to 640 bytes, and tinymem's byte-wise shapes were measured on the V006 only. The gate does not run on its image.
 
 ---
 
@@ -164,7 +168,7 @@ On hot paths a large copy goes to DMA memory-to-memory, and the CPU works beside
 - one arm per contiguous run; data is laid out so runs are contiguous;
 - never two arms queued on one channel;
 - a copy smaller than the arm's cost stays on the CPU, and DMA cycles also stall CPU fetch on the AHB (the internal bus);
-- cold paths use a plain loop.
+- cold paths use the plain form, a `memcpy` call.
 
 The TEL row is the worked example: the longer chunk goes to DMA1 CH6 and the shorter, at most three halfwords, to the CPU while the DMA runs (`RowPlan`, [`osc-servo-drivers src/tel/rows.rs`](https://github.com/OpenServoCore/osc-servo-drivers/blob/main/src/tel/rows.rs)). The ADC scans need no copy at all: DMA1 CH1 lands them in the tick block where they are read ([kernel sec 7.2](https://github.com/OpenServoCore/osc-servo-core/blob/main/docs/osc-servo-kernel.md#72-adc-scans-land-in-the-tick-block)).
 
@@ -227,6 +231,6 @@ The budget table ([`osc-servo-core src/budget/mod.rs`](https://github.com/OpenSe
 2. **Hot targets sit at 0 mod 4.** Blocks by the board's alignment flag, function entries by `#[rustc_align(4)]` and the alignment script.
 3. **Hot-to-cold spans stay under 4 KiB.** Past it the branch is relaxed into a taken branch on the hot path; count relaxed pairs in every A/B.
 4. **The hot path falls through.** Rare arms are cold, clamps have no panic path, rare and cold bodies are out of line.
-5. **No `mem*` builtins and no soft arithmetic.** Both are guarded in CI.
+5. **tinymem's mem routines, none called on the hot path, and no soft arithmetic.** Both are guarded in CI.
 6. **Large hot copies go to DMA**, small ones to straight-line CPU stores.
 7. **Measure from canonical images.** Byte-identical images need no bench; an A/B states its criterion first and reads its difference against layout noise.

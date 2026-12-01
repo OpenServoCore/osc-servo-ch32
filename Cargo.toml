@@ -11,12 +11,14 @@ license = "MIT OR Apache-2.0"
 ch32-metapac     = { version = "0.1.2", default-features = false, features = ["pac"] }
 osc-servo-core         = { path = "../lib/core" }
 osc-servo-drivers      = { path = "../lib/drivers" }
-osc-protocol     = { git = "https://github.com/OpenServoCore/osc-protocol", branch = "main", features = ["fn-align"] }
+osc-protocol     = { git = "https://github.com/OpenServoCore/osc-protocol", branch = "main" }
+osc-servo-abi    = { path = "../lib/abi" }
 osc-log          = { path = "../lib/log" }
 portable-atomic  = { version = "1", default-features = false }
 riscv            = "0.12"
 critical-section = "1.2"
 defmt            = { version = "1", optional = true }
+tinymem          = { git = "https://github.com/OpenServoCore/tinymem", optional = true }
 
 # RISC-V targets lack hardware CAS; opt into the single-core assumption so
 # RMW lowers to lw/sw pairs instead of pulling in critical-section. Host
@@ -33,9 +35,12 @@ critical-section = { version = "1.2", features = ["std"] }
 ch32-metapac = { version = "0.1.2", default-features = false, features = ["metadata"] }
 
 [features]
-default      = ["ch32v006x8x6"]
+default      = ["ch32v006x8x6", "tinymem"]
 ch32v006x8x6 = ["ch32-metapac/ch32v006x8x6", "tinyboot-ch32/ch32v006x8x6"]
 rt           = ["ch32-metapac/rt"]
+# The image's memcpy, memmove, memset, memcmp and bcmp; off, they come from
+# compiler_builtins, which .github/check-no-mem.sh refuses.
+tinymem      = ["dep:tinymem"]
 # Forward the drivers' probe counters (crate::bench pattern).
 bench        = ["osc-servo-drivers/bench"]
 # The TEL step measurement image: TEL tallies in place of the bus record.

@@ -6,6 +6,9 @@
 // provably ordered; firmware clamps are max().min() (check-no-panic.sh).
 #![allow(clippy::manual_clamp)]
 
+#[cfg(feature = "tinymem")]
+use tinymem as _;
+
 pub use osc_servo_core::bp;
 pub use osc_servo_core::{BaudRate, ConfigDefaults, FIRMWARE_VERSION, ProtectionDefaults};
 
@@ -16,3 +19,5 @@ pub mod prelude;
 pub mod probe;
 pub(crate) mod providers;
 pub mod runtime;
+#[cfg(test)]
+mod test_support;

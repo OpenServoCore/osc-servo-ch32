@@ -3,8 +3,8 @@
 //! keeps the one `TickLoad`; each closed window publishes into TELEMETRY
 //! `health`: the counters every 20 ticks, the mean every 4000.
 
+use osc_servo_core::Shared;
 use osc_servo_core::kernel::{HEALTH_CLOSE_PHASE, HEALTH_CLOSE_TICKS, HEALTH_LOST_MAX};
-use osc_servo_core::{RegionStorageRaw, Shared};
 
 use crate::cfg::chip;
 use crate::hal::clocks::HCLK_HZ;
@@ -68,23 +68,25 @@ impl Window {
     /// Only the tick vector may call this.
     #[inline(always)]
     pub fn publish(&self, shared: &Shared) {
-        // SAFETY: table storage is 'static; the health block's tick fields
-        // have this vector as their only chip-side writer. The counters are
-        // stored only on a change, so a host clear races a store only when
-        // one is due.
-        unsafe {
-            let h = &raw mut (*shared.table.region_ptr()).telemetry.health;
-            if let Some(mean) = self.mean_q15 {
-                (&raw mut (*h).tick_load_mean_q15).write_volatile(mean);
-            }
-            if self.over != 0 {
-                let over = &raw mut (*h).tick_over_count;
-                over.write_volatile(over.read_volatile().wrapping_add(self.over));
-            }
-            if self.lost != 0 {
-                let lost = &raw mut (*h).tick_lost_count;
-                lost.write_volatile(lost.read_volatile().wrapping_add(self.lost));
-            }
+        // The health block's tick fields have this vector as their only
+        // chip-side writer. The counters are stored only on a change, so a
+        // host clear races a store only when one is due.
+        use osc_servo_abi::table::field::telemetry::health as h;
+        let t = &shared.table;
+        if let Some(mean) = self.mean_q15 {
+            t.set(h::TICK_LOAD_MEAN_Q15, mean);
+        }
+        if self.over != 0 {
+            t.set(
+                h::TICK_OVER_COUNT,
+                t.get(h::TICK_OVER_COUNT).wrapping_add(self.over),
+            );
+        }
+        if self.lost != 0 {
+            t.set(
+                h::TICK_LOST_COUNT,
+                t.get(h::TICK_LOST_COUNT).wrapping_add(self.lost),
+            );
         }
     }
 }
@@ -183,7 +185,7 @@ mod tests {
 
     use std::vec::Vec;
 
-    use osc_servo_core::RegionStorage;
+    use crate::test_support::WholeTable;
     use osc_servo_core::budget::PHASES;
     use osc_servo_core::kernel::health_close_at;
 
@@ -369,14 +371,14 @@ mod tests {
     #[test]
     fn a_window_adds_its_counts_and_stores_a_carried_mean() {
         let shared = Shared::new();
-        shared.table.with_mut(|t| {
+        shared.table.with_table_mut(|t| {
             let h = &mut t.telemetry.health;
             h.tick_over_count = 3;
             h.tick_lost_count = u16::MAX;
             h.tick_load_mean_q15 = 7;
         });
         let health = |s: &Shared| {
-            s.table.with(|t| {
+            s.table.with_table(|t| {
                 let h = &t.telemetry.health;
                 (h.tick_over_count, h.tick_lost_count, h.tick_load_mean_q15)
             })

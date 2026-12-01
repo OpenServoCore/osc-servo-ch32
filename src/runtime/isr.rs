@@ -1,9 +1,10 @@
 use core::cell::SyncUnsafeCell;
 
 use ch32_metapac::USART1;
+use osc_servo_abi::table::field;
 use osc_servo_core::budget::Body;
 use osc_servo_core::traits::{Dispatch, Dispatched, Reply, Request, RequestCtx};
-use osc_servo_core::{ControlIo, RegionStorageRaw, Sensors};
+use osc_servo_core::{ControlIo, Sensors};
 
 use crate::hal::{adc, dma, pfic, systick, usart};
 use crate::providers::break_wake::BreakWake;
@@ -139,11 +140,11 @@ pub fn on_adc_jeoc() {
         return;
     }
 
+    let tick = field::telemetry::tick::SAMPLE_TICK;
+    SHARED
+        .table
+        .set(tick, SHARED.table.get(tick).wrapping_add(1));
     let late = unsafe {
-        // Volatile pair: load-bearing against optimizer hoisting in the pump.
-        let tick = &raw mut (*SHARED.table.region_ptr()).telemetry.tick.sample_tick;
-        tick.write_volatile(tick.read_volatile().wrapping_add(1));
-
         // SAFETY: PFIC unmasks ADC only after `statics::install` writes KERNEL.
         let kernel = (*KERNEL.get()).assume_init_mut();
         {
@@ -155,16 +156,11 @@ pub fn on_adc_jeoc() {
     };
     if late {
         core::hint::cold_path();
-        // SAFETY: table storage is 'static; this vector is the count's only
-        // chip-side writer, and it stores only on a late write, so a host
-        // clear races a store only when one is due.
-        unsafe {
-            let n = &raw mut (*SHARED.table.region_ptr())
-                .telemetry
-                .health
-                .write_late_count;
-            n.write_volatile(n.read_volatile().wrapping_add(1));
-        }
+        // This vector is the count's only chip-side writer, and it stores
+        // only on a late write, so a host clear races a store only when one
+        // is due.
+        let n = field::telemetry::health::WRITE_LATE_COUNT;
+        SHARED.table.set(n, SHARED.table.get(n).wrapping_add(1));
     }
 
     // Trailing on purpose: the burst handshake must never displace a kernel

@@ -6,16 +6,17 @@ pub use board_wiring::{
 };
 pub use chip::{AnalogChannel, DigitalPin};
 
+use osc_servo_abi::table::config::{assert_rail_floor, vmotor_counts};
 use osc_servo_core::estimator::bemf::{self, RECIP_ARR_SHIFT};
 use osc_servo_core::estimator::pot_current;
 use osc_servo_core::estimator::window::WINDOW_ARR_MIN;
 use osc_servo_core::kernel::DECIM_MED;
-use osc_servo_core::regions::config::{BURST_MAX_MV, assert_rail_floor, vmotor_counts};
 use osc_servo_core::{
     CalibBoard, Characterization, ConfigDefaults, KernelTiming, ProtectionDefaults, ProtectionSeed,
 };
 
 use crate::providers::{break_wake, usart_baud};
+use crate::runtime::burst::BURST_MAX_MV;
 
 #[derive(Copy, Clone)]
 pub struct BoardConfig {

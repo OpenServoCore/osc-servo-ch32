@@ -8,7 +8,6 @@
 
 use core::cell::SyncUnsafeCell;
 
-use osc_servo_core::RegionStorage;
 use osc_servo_core::persist::{
     self, BootPick, CALIB_IMAGE_LEN, CALIB_LEN, CONFIG_LEN, IMAGE_LEN, LUT_LEN, PROFILE_LEN, Slot,
     StoreError,
@@ -202,7 +201,9 @@ impl ConfigStore {
             pick.next_seq,
             calib_pick.state as u8,
             calib_pick.next_seq,
-            SHARED.table.with(|t| t.control.pos_lut.pos_lut_state),
+            SHARED
+                .table
+                .get(osc_servo_abi::table::field::control::pos_lut::POS_LUT_STATE),
         );
     }
 }

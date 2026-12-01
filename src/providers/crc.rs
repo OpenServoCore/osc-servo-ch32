@@ -169,7 +169,7 @@ impl bus::CrcEngine for Crc {
 
     // Inlined into the TX engine's out-of-line snapshot half.
     #[inline(always)]
-    unsafe fn snapshot(&mut self, spans: &[&[u8]]) -> *mut u8 {
+    unsafe fn snapshot(&mut self, spans: &[*const [u8]]) -> *mut u8 {
         // Fire-and-forget: CH6 runs HIGH, above CH3 (the CRC feed, MEDIUM),
         // so the feed can't overtake the copy it reads (producer -> consumer,
         // see `hal::dma`). The wire (CH4) reads it too but only reaches the
