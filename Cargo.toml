@@ -11,7 +11,7 @@ license = "MIT OR Apache-2.0"
 ch32-metapac     = { version = "0.1.2", default-features = false, features = ["pac"] }
 osc-servo-core         = { path = "../lib/core" }
 osc-servo-drivers      = { path = "../lib/drivers" }
-osc-protocol     = { path = "../lib/osc-protocol" }
+osc-protocol     = { git = "https://github.com/OpenServoCore/osc-protocol", branch = "main", features = ["fn-align"] }
 osc-log          = { path = "../lib/log" }
 portable-atomic  = { version = "1", default-features = false }
 riscv            = "0.12"

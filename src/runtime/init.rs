@@ -59,13 +59,16 @@ pub fn bringup(
     SHARED.table.seed_identity(model, hw_rev);
     config_store::ConfigStore::boot_load();
     // After boot_load: the calib overlay copies the whole region, so the RO
-    // board facts (tick_hz, window floors) must land last to win over a
-    // stale saved image.
+    // board facts (tick_hz, window floors, the board block) must land last
+    // to win over a stale saved image.
     SHARED.table.seed_calib_sense(
         &calib_sense(wiring, calibration),
         &calib_sense_ext(calibration, pre),
         pre.pwm_arr,
     );
+    SHARED
+        .table
+        .seed_calib_board(&pre.calib_board, calibration.ntc.site);
     SHARED.seed_uid(esig::uid());
 
     bring_up_analog_chain(&wiring.current_sense);
@@ -134,9 +137,9 @@ const _: () =
 fn calib_sense(wiring: &BoardWiring, cal: &Calibration) -> CalibSense {
     CalibSense {
         shunt_r_mohm: cal.shunt_r_mohm,
-        gain_milli: wiring.current_sense.gain_milli,
-        vmotor_div_top: cal.vmotor_divider.top_ohm.min(u16::MAX as u32) as u16,
-        vmotor_div_bot: cal.vmotor_divider.bot_ohm.min(u16::MAX as u32) as u16,
+        shunt_gain_milli: wiring.current_sense.gain_milli,
+        vmotor_div_top_ohm: cal.vmotor_divider.top_ohm.min(u16::MAX as u32) as u16,
+        vmotor_div_bot_ohm: cal.vmotor_divider.bot_ohm.min(u16::MAX as u32) as u16,
         vdd_mv: cal.vdd_mv,
         tick_hz: chip::MOTOR_PWM_FREQ_HZ as u16,
         i_window_min_ticks: cal.i_window_min_ticks,
