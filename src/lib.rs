@@ -1,6 +1,5 @@
 #![no_std]
 #![feature(sync_unsafe_cell)]
-#![feature(fn_align)]
 #![allow(unexpected_cfgs)]
 // Ord::clamp asserts min <= max, a panic path wherever the bounds are not
 // provably ordered; firmware clamps are max().min().

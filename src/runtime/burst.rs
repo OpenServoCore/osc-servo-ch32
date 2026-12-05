@@ -183,7 +183,6 @@ fn wall_pos(t: &ControlTableCell) -> i32 {
 }
 
 #[inline(never)]
-#[rustc_align(4)]
 fn handshake(t: &ControlTableCell, s: u8, arm: u8) {
     let f = fsm();
     match s {
@@ -265,7 +264,6 @@ fn handshake(t: &ControlTableCell, s: u8, arm: u8) {
 /// restores the scan. Both flags are polled because a delayed vector entry can
 /// find them together.
 #[inline(never)]
-#[rustc_align(4)]
 pub fn on_dma_event(shared: &Shared) {
     let t = &shared.table;
     if dma::is_ht_flag(CH) {

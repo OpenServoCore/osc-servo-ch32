@@ -269,7 +269,6 @@ fn swap_due(driven: Direction, order: Direction, read: bool, retry: bool) -> boo
 /// that gap leaves the swap to the next tick.
 #[cold]
 #[inline(never)]
-#[rustc_align(4)]
 fn swap_taps(d: Direction) {
     critical_section::with(|_| {
         let idle = swap_gap(timer::counting_down(), timer::counter(), timer::period());
