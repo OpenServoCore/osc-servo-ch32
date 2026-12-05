@@ -18,9 +18,10 @@ osc-log          = { path = "../lib/log" }
 portable-atomic  = { version = "1", default-features = false }
 riscv            = "0.12"
 critical-section = "1.2"
+dma-buffers      = { git = "https://github.com/OpenServoCore/dma-buffers", branch = "main" }
+tinyslice        = { git = "https://github.com/OpenServoCore/tinyslice" }
 defmt            = { version = "1", optional = true }
 tinymem          = { git = "https://github.com/OpenServoCore/tinymem", optional = true }
-tinyslice        = { git = "https://github.com/OpenServoCore/tinyslice" }
 
 # RISC-V targets lack hardware CAS; opt into the single-core assumption so
 # RMW lowers to lw/sw pairs instead of pulling in critical-section. Host

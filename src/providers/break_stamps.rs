@@ -9,9 +9,10 @@
 
 use core::cell::SyncUnsafeCell;
 
+use dma_buffers::ring::Ring;
 use osc_servo_drivers::traits::bus;
 
-use super::ring::RxRing;
+use super::ring::{self, RxRing};
 use crate::hal::timer::tim3;
 use crate::hal::{dma, rcc};
 
@@ -20,7 +21,9 @@ use crate::hal::{dma, rcc};
 /// sec 8). A power of two: the index wraps by mask.
 const DEPTH: u16 = 8;
 
-static RING: SyncUnsafeCell<[u16; DEPTH as usize]> = SyncUnsafeCell::new([0; DEPTH as usize]);
+type Stamps = [u16; DEPTH as usize];
+
+static RING: SyncUnsafeCell<Stamps> = SyncUnsafeCell::new([0; DEPTH as usize]);
 
 const CFG: dma::Config = dma::Config {
     dir: dma::Dir::FROMPERIPHERAL,
@@ -96,7 +99,7 @@ impl Default for BreakStamps {
 /// with each lap; a transient 0 masks to the same entry.
 #[inline(always)]
 fn written() -> u16 {
-    DEPTH.wrapping_sub(dma::remaining(dma::Channel::CH2)) & (DEPTH - 1)
+    Ring::<Stamps>::index(DEPTH.wrapping_sub(dma::remaining(dma::Channel::CH2)) as usize) as u16
 }
 
 /// Entry `i` of the stamp ring.
@@ -105,7 +108,7 @@ fn entry(i: u16) -> u16 {
     // SAFETY: DMA-owned storage, read in place; the caller reads an entry
     // behind the remaining count it observed, so its transfer has
     // completed. The mask keeps the index in bounds.
-    unsafe { core::ptr::read_volatile(&raw const (*RING.get())[(i & (DEPTH - 1)) as usize]) }
+    unsafe { core::ptr::read_volatile(&raw const (*RING.get())[Ring::<Stamps>::index(i as usize)]) }
 }
 
 impl bus::BreakStamps for BreakStamps {
@@ -119,7 +122,7 @@ impl bus::BreakStamps for BreakStamps {
         // CNTR5 counts down from the ring's length; a transient 0 is the
         // reload, index 0.
         let len = RxRing::LEN as u16;
-        Some(len.wrapping_sub(entry(w.wrapping_sub(1))) & (len - 1))
+        Some(Ring::<ring::Bytes>::index(len.wrapping_sub(entry(w.wrapping_sub(1))) as usize) as u16)
     }
 
     fn take(&mut self) -> Option<u16> {
@@ -127,7 +130,7 @@ impl bus::BreakStamps for BreakStamps {
             return None;
         }
         let i = self.next;
-        self.next = (i + 1) & (DEPTH - 1);
+        self.next = Ring::<Stamps>::index(i as usize + 1) as u16;
         Some(entry(i))
     }
 

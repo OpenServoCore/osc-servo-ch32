@@ -7,6 +7,7 @@
 
 use core::cell::SyncUnsafeCell;
 
+use dma_buffers::ring::Ring;
 use osc_servo_drivers::traits::bus;
 
 use crate::hal::dma;
@@ -14,10 +15,13 @@ use crate::hal::dma;
 /// Ring depth: must exceed the 258 B max frame with lap margin.
 const RING_LEN: usize = 512;
 
-#[repr(align(2))]
-struct Ring([u8; RING_LEN]);
+/// The ring storage type.
+pub type Bytes = [u8; RING_LEN];
 
-static RING: SyncUnsafeCell<Ring> = SyncUnsafeCell::new(Ring([0; RING_LEN]));
+#[repr(align(2))]
+struct Storage(Bytes);
+
+static RING: SyncUnsafeCell<Storage> = SyncUnsafeCell::new(Storage([0; RING_LEN]));
 
 /// Production binding to DMA1_CH5 (USART1 RX -> the circular ring).
 pub struct RxRing;
@@ -34,16 +38,18 @@ impl RxRing {
 }
 
 impl bus::RxRing for RxRing {
+    type Bytes = Bytes;
+
     #[inline(always)]
-    fn bytes(&self) -> &[u8] {
-        // SAFETY: DMA-owned storage; the driver reads it in place. All `&mut`
-        // access into the bus composite is serialized at the bus level, so no
-        // aliasing `&mut [u8]` to the ring exists.
-        unsafe { &(*RING.get()).0 }
+    fn bytes(&self) -> Ring<Self::Bytes> {
+        // SAFETY: a `'static` cell only DMA1_CH5 writes, behind the cursor
+        // the driver reads; no Rust reference writes it.
+        unsafe { Ring::from_ptr(&raw const (*RING.get()).0) }
     }
 
     #[inline(always)]
     fn cursor(&self) -> u16 {
-        RING_LEN as u16 - dma::remaining(dma::Channel::CH5)
+        let c = RING_LEN as u16 - dma::remaining(dma::Channel::CH5);
+        self.bytes().observe(c as usize) as u16
     }
 }
