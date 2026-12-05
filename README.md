@@ -34,7 +34,6 @@ The crate builds on nightly Rust (`rust-toolchain.toml`). The image's `main.rs` 
 ```rust
 #![no_std]
 #![no_main]
-#![feature(fn_align)]
 
 use panic_halt as _;
 
