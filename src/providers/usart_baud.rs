@@ -1,4 +1,4 @@
-//! USART-baud provider (transport sec 2 / protocol sec 8.1) -- binds `UsartBaud` to USART1's
+//! USART-baud provider (transport sec 2 / protocol sec 8.1) - binds `UsartBaud` to USART1's
 //! BRR register and the break wake's reload. Owns the `BaudRate` -> BRR map;
 //! the driver hands a rate and stays unaware of the divisor.
 
@@ -22,7 +22,7 @@ impl bus::UsartBaud for UsartBaud {
 }
 
 /// Round-to-nearest BRR divisor at PCLK for the four operational rates. Each
-/// arm folds to a literal via `const {}` — the board build targets +zmmul
+/// arm folds to a literal via `const {}` - the board build targets +zmmul
 /// (no hardware divide), so no runtime division is emitted. Source of truth
 /// for both runtime `apply` and the `cfg::Precomputed` seed.
 pub const fn brr_for(baud: BaudRate) -> u32 {

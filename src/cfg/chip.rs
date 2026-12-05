@@ -18,9 +18,9 @@ const _: () = assert!(BREAK_TIM2_MAPPING.ch1_pin() as u8 == BUS_USART_MAPPING.tx
 // === Motor + STAT (TIM1 Remap8) ===
 //
 // Remap8, not Remap7: identical pins for every channel this board uses
-// (CH2/PC5, CH3/PC6, CH4/PC7 -- the schematic's T1Cx_7 pins), but a remap
+// (CH2/PC5, CH3/PC6, CH4/PC7 - the schematic's T1Cx_7 pins), but a remap
 // places FUNCTIONS, used or not, and Remap7 also puts the complementary
-// outputs CH1N/CH2N/CH3N on PC0/PC1/PC2 -- double-tenanting the bus pin
+// outputs CH1N/CH2N/CH3N on PC0/PC1/PC2 - double-tenanting the bus pin
 // (PC0 = USART1_TX under Usart1Remap3), which the RM forbids. A
 // never-enabled OC function's AF signal is its reset state (0), so
 // whenever HDSEL released the pin the mux fell through to CH1N's 0 and

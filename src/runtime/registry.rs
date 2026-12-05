@@ -1,15 +1,15 @@
-//! Driver registry -- owns the static storage for each driver *instance*
+//! Driver registry - owns the static storage for each driver *instance*
 //! and exposes typed accessors. Driver types themselves stay pure (no
 //! statics, no `install`, no `get`); the registry is the only place that
 //! knows which instance a driver type plays in this build.
 //!
 //! Adding an instance is a three-line change here (cell, install line,
-//! accessor) -- the driver type stays untouched.
+//! accessor) - the driver type stays untouched.
 //!
 //! Each instance has its own [`SyncUnsafeCell`], so simultaneous mutable
 //! access to two different instances (e.g. main loop touching `stat_led`
 //! while a transport ISR touches `bus`) doesn't pass through a shared
-//! `&mut Drivers` -- no aliasing UB.
+//! `&mut Drivers` - no aliasing UB.
 
 use core::cell::SyncUnsafeCell;
 
@@ -91,7 +91,7 @@ impl Drivers {
             w.stat_led_active,
         ));
 
-        // The table is the comms authority here -- a saved image's id/baud
+        // The table is the comms authority here - a saved image's id/baud
         // must be what the bus comes up as, not the board defaults.
         use osc_servo_abi::table::field::config::common as c;
         let t = &crate::runtime::statics::SHARED.table;

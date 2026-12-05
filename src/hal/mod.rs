@@ -37,7 +37,7 @@ fn spin_until_elapsed(n: u32, now: impl Fn() -> u32) {
     }
 }
 
-/// Busy-wait for `ms` ms. Reinitializes SYSTICK on entry -- safe to call early.
+/// Busy-wait for `ms` ms. Reinitializes SYSTICK on entry - safe to call early.
 pub fn delay_ms(ms: u32) {
     use ch32_metapac::SYSTICK;
     use ch32_metapac::systick::vals::Stclk;

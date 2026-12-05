@@ -7,7 +7,7 @@ use osc_servo_abi::device::CHIP_UID_LEN;
 const UNIID_BASE: *const u32 = 0x1FFF_F7E8 as *const u32;
 
 /// The factory UID in the protocol sec 8.2 wire shape: the 96-bit ESIG as 12
-/// little-endian bytes (UNIID1's low byte first, then UNIID2, UNIID3 -- RM
+/// little-endian bytes (UNIID1's low byte first, then UNIID2, UNIID3 - RM
 /// sec 19.2), zero-padded to the fixed 16-byte field.
 pub fn uid() -> [u8; UID_LEN] {
     let mut out = [0u8; UID_LEN];
