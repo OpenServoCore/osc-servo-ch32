@@ -6,7 +6,8 @@ pub use board_wiring::{
 };
 pub use chip::{AnalogChannel, DigitalPin};
 
-use osc_servo_abi::table::config::{assert_rail_floor, vmotor_counts};
+use osc_servo_abi::units::{ShuntChain, vmotor_counts};
+use osc_servo_core::board::{assert_calib_board, assert_rail_floor, calib_board, protection_seed};
 use osc_servo_core::estimator::bemf::{self, RECIP_ARR_SHIFT};
 use osc_servo_core::estimator::pot_current;
 use osc_servo_core::estimator::window::WINDOW_ARR_MIN;
@@ -39,20 +40,19 @@ impl BoardConfig {
     pub const fn assert_valid(&self) {
         self.wiring.assert_valid();
         let cal = &self.calibration;
-        self.protection.assert_valid(
-            cal.shunt_r_mohm,
-            self.wiring.current_sense.gain_milli,
-            cal.vdd_mv,
-            cal.vmotor_divider.top_ohm,
-            cal.vmotor_divider.bot_ohm,
-        );
-        assert_rail_floor(
-            cal.rail_floor_mv,
-            cal.vbus_divider.top_ohm,
-            cal.vbus_divider.bot_ohm,
-            cal.vdd_mv,
-        );
-        CalibBoard::assert_valid(&cal.i_settle_gain, &self.protection, &self.characterization);
+        self.protection
+            .assert_valid(&self.shunt(), &cal.vmotor_divider.tap(cal.vdd_mv));
+        assert_rail_floor(cal.rail_floor_mv, &cal.vbus_divider.tap(cal.vdd_mv));
+        assert_calib_board(&cal.i_settle_gain, &self.characterization);
+    }
+
+    /// The board's current sense chain.
+    pub const fn shunt(&self) -> ShuntChain {
+        ShuntChain {
+            shunt_r_mohm: self.calibration.shunt_r_mohm,
+            gain_milli: self.wiring.current_sense.gain_milli,
+            vdd_mv: self.calibration.vdd_mv,
+        }
     }
 }
 
@@ -84,6 +84,7 @@ impl Precomputed {
             &cfg.calibration.vmotor_divider,
             &cfg.calibration.vmotor_bias,
         );
+        let term_tap = term.tap(cfg.calibration.vdd_mv);
         let vbus_scale_q15 = ((rail.top_ohm + rail.bot_ohm) as u64 * term.bot_ohm as u64 * 32768
             / (rail.bot_ohm as u64 * (term.top_ohm + term.bot_ohm) as u64))
             as u32;
@@ -102,12 +103,7 @@ impl Precomputed {
                 bemf_min_ticks: cfg.calibration.bemf_window_min_ticks,
                 bridge_min_ticks: cfg.calibration.bridge_min_ticks,
                 i_settle_gain: cfg.calibration.i_settle_gain,
-                rail_floor_counts: vmotor_counts(
-                    cfg.calibration.rail_floor_mv,
-                    term.top_ohm,
-                    term.bot_ohm,
-                    cfg.calibration.vdd_mv,
-                ),
+                rail_floor_counts: vmotor_counts(cfg.calibration.rail_floor_mv, &term_tap),
                 brush_dev_max: bemf::brush_dev_max(
                     cfg.calibration.shunt_r_mohm,
                     cfg.wiring.current_sense.gain_milli,
@@ -119,29 +115,15 @@ impl Precomputed {
                     cfg.calibration.vdd_mv,
                 ),
             },
-            protection: ProtectionSeed::from_chain(
-                &cfg.protection,
-                cfg.calibration.shunt_r_mohm,
-                cfg.wiring.current_sense.gain_milli,
-                cfg.calibration.vdd_mv,
-                term.top_ohm,
-                term.bot_ohm,
-            ),
-            burst_v_max_counts: vmotor_counts(
-                BURST_MAX_MV,
-                term.top_ohm,
-                term.bot_ohm,
-                cfg.calibration.vdd_mv,
-            ),
+            protection: protection_seed(&cfg.protection, &cfg.shunt(), &term_tap),
+            burst_v_max_counts: vmotor_counts(BURST_MAX_MV, &term_tap),
             vmotor_bias_nom_counts: vmotor_counts(
                 cfg.calibration.vdd_mv,
-                bias.top_ohm,
-                bias.bot_ohm,
-                cfg.calibration.vdd_mv,
+                &bias.tap(cfg.calibration.vdd_mv),
             ),
             vmotor_bias_top_ohm: ohm16(bias.top_ohm),
             vmotor_bias_bot_ohm: ohm16(bias.bot_ohm),
-            calib_board: CalibBoard::from_board(
+            calib_board: calib_board(
                 cfg.calibration.bridge_min_ticks,
                 &cfg.calibration.i_settle_gain,
                 &cfg.protection,

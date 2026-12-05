@@ -9,6 +9,7 @@ license = "MIT OR Apache-2.0"
 
 [dependencies]
 ch32-metapac     = { version = "0.1.2", default-features = false, features = ["pac"] }
+heapless         = "0.9"
 osc-servo-core         = { path = "../lib/core" }
 osc-servo-drivers      = { path = "../lib/drivers" }
 osc-protocol     = { git = "https://github.com/OpenServoCore/osc-protocol", branch = "main" }

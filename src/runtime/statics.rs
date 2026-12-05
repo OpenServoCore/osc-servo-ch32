@@ -21,7 +21,8 @@ pub(crate) static TEL_CHANNEL: TelChannel = TelChannel::new();
 
 type Ch32Kernel = Kernel<Ch32ControlIo, TelLane<V006Providers>>;
 
-/// Initialised by `install`; the ADC IRQ, the tick, is PFIC-masked until then.
+/// Built by `install` from run-time values; the ADC IRQ, the tick, is
+/// PFIC-masked until then.
 pub(crate) static KERNEL: SyncUnsafeCell<MaybeUninit<Ch32Kernel>> =
     SyncUnsafeCell::new(MaybeUninit::uninit());
 
@@ -30,8 +31,7 @@ pub(crate) static KERNEL: SyncUnsafeCell<MaybeUninit<Ch32Kernel>> =
 /// it per `Dispatch` call and share the bus level - so dispatch, commit,
 /// and revert never overlap (the `BusDispatcher` invariant in
 /// `runtime::isr`). The main loop never reaches in.
-pub(crate) static SESSION: SyncUnsafeCell<MaybeUninit<Session>> =
-    SyncUnsafeCell::new(MaybeUninit::uninit());
+pub(crate) static SESSION: SyncUnsafeCell<Session> = SyncUnsafeCell::new(Session::new());
 
 /// Out of line: inlined, the kernel's build temporaries stay in `__run`'s
 /// frame, under the painted stack, for the program's life.
@@ -44,7 +44,6 @@ pub fn install(io: Ch32ControlIo, timing: KernelTiming) {
         // already built the bus in bringup, so the reach-in is single-context.
         crate::runtime::Drivers::bus().attach_tel(post);
         (*KERNEL.get()).write(Kernel::with_tel(io, lane, timing));
-        (*SESSION.get()).write(Session::new());
     }
-    crate::log::info!("kernel + session installed");
+    crate::log::info!("kernel installed");
 }

@@ -2,7 +2,7 @@
 //! period, which is ~6 points across a 150 us electrical time constant; a
 //! burst suspends the scan and free-runs the converter at one conversion per
 //! 1.083 us over a frame of the shunt plus the extras `burst_chans` selects
-//! (`chans::INTERLEAVE` gives each extra a shunt slot of its own), steps the
+//! (`BurstChans::INTERLEAVE` gives each extra a shunt slot of its own), steps the
 //! bridge halfway through, and freezes `BURST_LEN` codes for paged readback
 //! (`regions::burst`). Continuous scan mode repeats the frame with no gap and
 //! one DMA request per conversion (RM sec 9.2.4, 9.2.2), so each slot is
@@ -23,12 +23,11 @@ use core::sync::atomic::compiler_fence;
 
 use portable_atomic::{AtomicU8, Ordering};
 
-use osc_servo_abi::table::burst::{
-    BURST_LEN, PAGE_MID_COPY, chans, dir, frame_len, page_span, state,
-};
-use osc_servo_abi::table::{ConfigPosPhys, ConfigPosSoft, Mode, field};
+use osc_servo_abi::table::burst::{BURST_LEN, BurstChans, PAGE_MID_COPY, dir, page_span, state};
+use osc_servo_abi::table::config::{ConfigPosPhys, ConfigPosSoft};
+use osc_servo_abi::table::{Mode, field};
 use osc_servo_core::estimator::window;
-use osc_servo_core::kernel::phases::loops::limits::flag;
+use osc_servo_core::kernel::phases::loops::limits::LimitFlags;
 use osc_servo_core::{ControlIo as _, ControlTableCell, Motor as _, MotorCmd, Shared};
 
 use crate::cfg::chip;
@@ -94,7 +93,7 @@ struct Fsm {
     /// The step in the wiring's frame: `drive_polarity` is applied at the
     /// arm, since the kernel's output negation never sees the step.
     duty_q15: i16,
-    chans: u8,
+    chans: BurstChans,
 }
 
 static FSM: SyncUnsafeCell<Fsm> = SyncUnsafeCell::new(Fsm {
@@ -102,7 +101,7 @@ static FSM: SyncUnsafeCell<Fsm> = SyncUnsafeCell::new(Fsm {
     v_max_counts: 0,
     settle: 0,
     duty_q15: 0,
-    chans: 0,
+    chans: BurstChans::empty(),
 });
 
 #[inline(always)]
@@ -224,11 +223,11 @@ fn handshake(t: &ControlTableCell, s: u8, arm: u8) {
                 // nonzero only while a TEL burst is armed or streams: the
                 // bus zeroes it when the arm ends
                 && tel_count == 0
-                && faults == 0
-                && burst_chans & !chans::ALL == 0
+                && faults.is_empty()
+                && BurstChans::all().contains(burst_chans)
                 && spaced(now, f.armed_at)
                 && volts <= f.v_max_counts as u32
-                && (limit_flags & flag::PERMIT != 0 || (pos > lo && pos < hi));
+                && (limit_flags.intersects(LimitFlags::PERMIT) || (pos > lo && pos < hi));
             if !armable {
                 publish_state(t, state::REJECTED);
                 return;
@@ -303,7 +302,7 @@ fn launch(t: &ControlTableCell) {
     // on the new group (RM sec 9.2.2), and a frame the launch write then found
     // mid-round would deliver slot k first and rotate every frame after.
     delay_cycles(ADC_SCAN_DRAIN);
-    let len = frame_len(f.chans);
+    let len = f.chans.frame_len();
     adc::set_scan_mode(len > 1);
     scan::set_burst_sequence(f.chans);
     dma::configure(
@@ -386,7 +385,7 @@ fn restore() {
     dma::clear_tc_flag(CH);
     dma::clear_ht_flag(CH);
     adc::set_continuous(false);
-    delay_cycles(ADC_SLOT_DRAIN * frame_len(fsm().chans) as u32);
+    delay_cycles(ADC_SLOT_DRAIN * fsm().chans.frame_len() as u32);
     adc::set_scan_mode(true);
     scan::program_sequence();
     scan::arm_dma();
@@ -434,7 +433,7 @@ mod tests {
     use std::sync::{Mutex, MutexGuard};
 
     use crate::test_support::WholeTable;
-    use osc_servo_abi::table::config::vmotor_counts;
+    use osc_servo_abi::units::{DividerTap, vmotor_counts};
     use osc_servo_core::ControlTable;
 
     use super::*;
@@ -443,7 +442,14 @@ mod tests {
     static SERIAL: Mutex<()> = Mutex::new(());
 
     /// The osc-dev-v006 terminal taps, 6K4/1K6 at VDD 3300 mV.
-    const V_MAX: u16 = vmotor_counts(BURST_MAX_MV, 6_400, 1_600, 3300);
+    const V_MAX: u16 = vmotor_counts(
+        BURST_MAX_MV,
+        &DividerTap {
+            top_ohm: 6_400,
+            bot_ohm: 1_600,
+            vdd_mv: 3300,
+        },
+    );
     /// 7.9 V and 4.4 V.
     const RAIL_2S: u16 = 1961;
     const RAIL_USB: u16 = 1090;
@@ -469,7 +475,7 @@ mod tests {
             v_max_counts: 0,
             settle: 0,
             duty_q15: 0,
-            chans: 0,
+            chans: BurstChans::empty(),
         };
         install(V_MAX);
         let shared = Shared::new();
@@ -626,7 +632,7 @@ mod tests {
             r.set(|t| t.control.lifecycle.stall_permit = true);
             assert_eq!(r.arm(EDGE_2S), state::REJECTED, "pos {pos} requested");
             r.release();
-            r.set(|t| t.telemetry.state.limit_flags = flag::PERMIT);
+            r.set(|t| t.telemetry.state.limit_flags = LimitFlags::PERMIT);
             assert_eq!(r.arm(EDGE_2S), state::ARMED, "pos {pos} granted");
         }
         for pos in [SOFT_MIN as u16 + 1, SOFT_MAX as u16 - 1] {

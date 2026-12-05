@@ -86,8 +86,7 @@ fn program(addr: u32, segs: &[&[u8]]) -> Result<(), StoreError> {
     for p in 0..total.div_ceil(PAGE_SIZE) {
         let (lo, hi) = (p * PAGE_SIZE, (p + 1) * PAGE_SIZE);
         flash::erase(addr + lo as u32);
-        let mut parts: [&[u8]; SEGS_MAX] = [&[]; SEGS_MAX];
-        let mut n = 0;
+        let mut parts: heapless::Vec<&[u8], SEGS_MAX> = heapless::Vec::new();
         let mut off = 0;
         for seg in segs {
             let (s, e) = (off, off + seg.len());
@@ -95,13 +94,12 @@ fn program(addr: u32, segs: &[&[u8]]) -> Result<(), StoreError> {
             let (a, b) = (s.max(lo), e.min(hi));
             if a < b
                 && let Some(part) = seg.get(a - s..b - s)
-                && let Some(slot) = parts.get_mut(n)
+                && parts.push(part).is_err()
             {
-                *slot = part;
-                n += 1;
+                return Err(StoreError);
             }
         }
-        flash::write(addr + lo as u32, &parts[..n]);
+        flash::write(addr + lo as u32, &parts);
     }
     let s = stored(addr, total);
     let mut off = 0;

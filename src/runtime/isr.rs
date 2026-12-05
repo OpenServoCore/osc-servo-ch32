@@ -96,7 +96,7 @@ impl BusDispatcher {
     #[inline(always)]
     fn with<R>(&mut self, f: impl FnOnce(&mut osc_servo_core::Dispatcher<'_>) -> R) -> R {
         // SAFETY: see type doc - bus-level exclusive, no concurrent borrow.
-        let session = unsafe { (*SESSION.get()).assume_init_mut() };
+        let session = unsafe { &mut *SESSION.get() };
         f(&mut session.dispatcher(&SHARED))
     }
 }

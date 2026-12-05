@@ -12,8 +12,8 @@
 //! - dark when healthy.
 
 use osc_servo_abi::table::control::Mode;
+use osc_servo_abi::table::telemetry::{FaultCode, ModeSet};
 use osc_servo_core::kernel::TICK_HZ;
-use osc_servo_core::kernel::phases::loops::faults::CODE_NONE;
 use osc_servo_drivers::led::Pattern;
 use osc_servo_drivers::traits::Monotonic as _;
 
@@ -26,10 +26,15 @@ const SETUP_BLINK: Pattern = Pattern::Blink {
     period_us: 1_000_000,
 };
 
-pub fn pattern(flash: bool, lamp_test: bool, fault_code: u8, refused_modes: u8) -> Pattern {
-    if flash || lamp_test || fault_code != CODE_NONE {
+pub fn pattern(
+    flash: bool,
+    lamp_test: bool,
+    fault_code: FaultCode,
+    refused_modes: ModeSet,
+) -> Pattern {
+    if flash || lamp_test || fault_code != FaultCode::None {
         Pattern::SolidOn
-    } else if refused_modes & (1 << Mode::Position as u8) != 0 {
+    } else if refused_modes.holds(Mode::Position) {
         SETUP_BLINK
     } else {
         Pattern::SolidOff
@@ -89,21 +94,20 @@ impl Flash {
 #[cfg(test)]
 mod tests {
     use osc_servo_core::kernel::belt::{KE_UNSET, LIMITS_UNSET};
-    use osc_servo_core::kernel::phases::loops::faults::{CODE_CONFIG, CODE_STALL};
 
     use super::*;
 
-    const CURRENT: u8 = 1 << Mode::Current as u8;
+    const CURRENT: ModeSet = ModeSet::CURRENT;
 
     #[test]
     fn healthy_is_dark() {
-        assert!(pattern(false, false, CODE_NONE, 0) == Pattern::SolidOff);
+        assert!(pattern(false, false, FaultCode::None, ModeSet::empty()) == Pattern::SolidOff);
     }
 
     #[test]
     fn a_latched_fault_is_solid_and_wins_over_setup() {
-        assert!(pattern(false, false, CODE_STALL, 0) == Pattern::SolidOn);
-        assert!(pattern(false, false, CODE_CONFIG, KE_UNSET) == Pattern::SolidOn);
+        assert!(pattern(false, false, FaultCode::Stall, ModeSet::empty()) == Pattern::SolidOn);
+        assert!(pattern(false, false, FaultCode::Config, KE_UNSET) == Pattern::SolidOn);
     }
 
     /// A refused Position blinks, whatever refuses it; a refusal that
@@ -112,24 +116,24 @@ mod tests {
     fn a_refused_position_blinks_at_1_hz() {
         for refused in [KE_UNSET, LIMITS_UNSET, KE_UNSET | LIMITS_UNSET] {
             assert!(
-                pattern(false, false, CODE_NONE, refused)
+                pattern(false, false, FaultCode::None, refused)
                     == Pattern::Blink {
                         period_us: 1_000_000
                     }
             );
         }
-        assert!(pattern(false, false, CODE_NONE, CURRENT) == Pattern::SolidOff);
+        assert!(pattern(false, false, FaultCode::None, CURRENT) == Pattern::SolidOff);
     }
 
     #[test]
     fn the_lamp_test_lights_a_healthy_servo() {
-        assert!(pattern(false, true, CODE_NONE, 0) == Pattern::SolidOn);
+        assert!(pattern(false, true, FaultCode::None, ModeSet::empty()) == Pattern::SolidOn);
     }
 
     #[test]
     fn a_flash_lights_the_lamp_over_everything() {
-        assert!(pattern(true, false, CODE_STALL, KE_UNSET) == Pattern::SolidOn);
-        assert!(pattern(true, false, CODE_NONE, 0) == Pattern::SolidOn);
+        assert!(pattern(true, false, FaultCode::Stall, KE_UNSET) == Pattern::SolidOn);
+        assert!(pattern(true, false, FaultCode::None, ModeSet::empty()) == Pattern::SolidOn);
     }
 
     #[test]

@@ -43,8 +43,8 @@
 use core::cell::SyncUnsafeCell;
 use core::mem::{offset_of, size_of};
 
-use osc_servo_abi::table::TelemetryTick;
-use osc_servo_abi::table::burst::{FRAME_MAX, chans};
+use osc_servo_abi::table::burst::{BurstChans, FRAME_MAX};
+use osc_servo_abi::table::telemetry::TelemetryTick;
 
 use crate::hal::clocks::{ADCCLK_HZ, TIM_CLK_HZ};
 use crate::hal::{adc, dma, timer};
@@ -305,36 +305,40 @@ fn program_taps(d: Direction) {
     unsafe { *PROGRAMMED.get() = d };
 }
 
-/// Scan slot of each `burst::chans` extra, in the frame order the ABI fixes.
-const BURST_EXTRAS: [(u8, usize); 3] = [
-    (chans::VMOTOR_A, SCAN_IDX_VMOTOR_A),
-    (chans::VMOTOR_B, SCAN_IDX_VMOTOR_B),
-    (chans::VBUS, SCAN_IDX_VBUS),
+/// Scan slot of each `BurstChans` extra, in the frame order the ABI fixes.
+const BURST_EXTRAS: [(BurstChans, usize); 3] = [
+    (BurstChans::VMOTOR_A, SCAN_IDX_VMOTOR_A),
+    (BurstChans::VMOTOR_B, SCAN_IDX_VMOTOR_B),
+    (BurstChans::VBUS, SCAN_IDX_VBUS),
 ];
 
 /// Program RSQR with one burst frame: the shunt, then each extra `mask`
-/// selects, under `chans::INTERLEAVE` each after the first behind a shunt
-/// slot of its own. Its length is `burst::frame_len(mask)`, at most 6 of the
+/// selects, under `BurstChans::INTERLEAVE` each after the first behind a
+/// shunt slot of its own. Its length is `mask.frame_len()`, at most 6 of the
 /// 16 a regular group holds (RM sec 9.2.2).
-pub(crate) fn set_burst_sequence(mask: u8) {
-    let (frame, len) = burst_frame(mask, seq());
-    adc::set_sequence(&frame[..len]);
+pub(crate) fn set_burst_sequence(mask: BurstChans) {
+    adc::set_sequence(&burst_frame(mask, seq()));
 }
 
-fn burst_frame(mask: u8, seq: &[adc::Channel; ADC_SCAN_LEN]) -> ([adc::Channel; FRAME_MAX], usize) {
-    // Every slot starts as the shunt, so a slot skipped below is one.
-    let mut frame = [seq[SCAN_IDX_SHUNT]; FRAME_MAX];
-    let mut len = 1;
+fn burst_frame(
+    mask: BurstChans,
+    seq: &[adc::Channel; ADC_SCAN_LEN],
+) -> heapless::Vec<adc::Channel, FRAME_MAX> {
+    // The frame holds the shunt, each extra and a shunt between two extras,
+    // so every push below fits.
+    const { assert!(2 * BURST_EXTRAS.len() <= FRAME_MAX) };
+    let shunt = seq[SCAN_IDX_SHUNT];
+    let mut frame = heapless::Vec::new();
+    let _ = frame.push(shunt);
     for (bit, idx) in BURST_EXTRAS {
-        if mask & bit != 0 {
-            if mask & chans::INTERLEAVE != 0 && len > 1 {
-                len += 1;
+        if mask.intersects(bit) {
+            if mask.contains(BurstChans::INTERLEAVE) && frame.len() > 1 {
+                let _ = frame.push(shunt);
             }
-            frame[len] = seq[idx];
-            len += 1;
+            let _ = frame.push(seq[idx]);
         }
     }
-    (frame, len)
+    frame
 }
 
 /// Point CH1 at the tick block and enable it. Leaves `ADC.CTLR2.DMA` alone:
@@ -396,8 +400,6 @@ pub(super) fn shunt_injected() -> u16 {
 #[cfg(test)]
 mod tests {
     extern crate std;
-
-    use osc_servo_abi::table::burst::frame_len;
 
     use super::*;
 
@@ -529,28 +531,31 @@ mod tests {
     fn burst_frame_follows_the_mask() {
         use adc::Channel::*;
         let seq = [IN1, IN2, IN0, IN3, IN5, IN6];
-        let names = |mask: u8| {
-            let (frame, len) = burst_frame(mask, &seq);
-            assert_eq!(len, frame_len(mask) as usize, "chans {mask:#06b}");
-            frame[..len]
+        let names = |mask: BurstChans| {
+            let frame = burst_frame(mask, &seq);
+            assert_eq!(frame.len(), mask.frame_len() as usize, "chans {mask:?}");
+            frame
                 .iter()
                 .map(|c| *c as u8)
                 .collect::<std::vec::Vec<u8>>()
         };
-        for mask in 0..=chans::ALL {
-            names(mask);
+        for mask in 0..=BurstChans::all().bits() {
+            names(BurstChans::from_bits_retain(mask));
         }
         let (s, a, b, v) = (0, 1, 2, 5);
-        assert_eq!(names(0), [s]);
-        assert_eq!(names(chans::VMOTOR_A), [s, a]);
-        assert_eq!(names(chans::VMOTOR_A | chans::VMOTOR_B), [s, a, b]);
-        assert_eq!(names(chans::EXTRAS), [s, a, b, v]);
-        assert_eq!(names(chans::INTERLEAVE), [s]);
-        assert_eq!(names(chans::VMOTOR_B | chans::INTERLEAVE), [s, b]);
+        assert_eq!(names(BurstChans::empty()), [s]);
+        assert_eq!(names(BurstChans::VMOTOR_A), [s, a]);
         assert_eq!(
-            names(chans::VMOTOR_A | chans::VMOTOR_B | chans::INTERLEAVE),
+            names(BurstChans::VMOTOR_A | BurstChans::VMOTOR_B),
+            [s, a, b]
+        );
+        assert_eq!(names(BurstChans::EXTRAS), [s, a, b, v]);
+        assert_eq!(names(BurstChans::INTERLEAVE), [s]);
+        assert_eq!(names(BurstChans::VMOTOR_B | BurstChans::INTERLEAVE), [s, b]);
+        assert_eq!(
+            names(BurstChans::VMOTOR_A | BurstChans::VMOTOR_B | BurstChans::INTERLEAVE),
             [s, a, s, b]
         );
-        assert_eq!(names(chans::ALL), [s, a, s, b, s, v]);
+        assert_eq!(names(BurstChans::all()), [s, a, s, b, s, v]);
     }
 }

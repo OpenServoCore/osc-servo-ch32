@@ -13,7 +13,6 @@
 
 use core::cell::SyncUnsafeCell;
 
-use osc_servo_core::BaudRate;
 use osc_servo_drivers::bus::ServoBus;
 use osc_servo_drivers::led::Led;
 use osc_servo_drivers::traits::bus::Providers;
@@ -96,14 +95,11 @@ impl Drivers {
         // must be what the bus comes up as, not the board defaults.
         use osc_servo_abi::table::field::config::common as c;
         let t = &crate::runtime::statics::SHARED.table;
-        let (id, baud_idx, deadline_us) = (
+        let (id, baud, deadline_us) = (
             t.get(c::ID),
             t.get(c::BAUD_RATE_IDX),
             t.get(c::RESPONSE_DEADLINE_US),
         );
-        // Image parse gates enum UB only; a corrupt-but-CRC-valid idx falls
-        // back to the always-reachable rescue floor instead of panicking.
-        let baud = BaudRate::from_idx(baud_idx).unwrap_or(BaudRate::RESCUE);
 
         // SAFETY: see fn doc.
         let bus = unsafe { &mut *CELLS.bus.0.get() };

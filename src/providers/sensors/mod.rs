@@ -10,7 +10,7 @@
 
 pub(crate) mod scan;
 
-use osc_servo_abi::table::TelemetryTick;
+use osc_servo_abi::table::telemetry::TelemetryTick;
 use osc_servo_core::{Sensors as SensorsTrait, Shared};
 
 use crate::hal::{dma, systick};

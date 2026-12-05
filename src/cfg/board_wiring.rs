@@ -3,6 +3,7 @@
 //! tunable per board (within the analog/digital pin buckets the chip + this
 //! board's free-pin set allow) lives here.
 
+use osc_servo_abi::units::DividerTap;
 use osc_servo_core::NtcSite;
 use osc_servo_core::estimator::window::SettleGain;
 use osc_servo_drivers::Level;
@@ -67,6 +68,17 @@ impl AdcPins {
 pub struct Divider {
     pub top_ohm: u32,
     pub bot_ohm: u32,
+}
+
+impl Divider {
+    /// The divider into the ADC at a reference of `vdd_mv`.
+    pub const fn tap(&self, vdd_mv: u16) -> DividerTap {
+        DividerTap {
+            top_ohm: self.top_ohm,
+            bot_ohm: self.bot_ohm,
+            vdd_mv,
+        }
+    }
 }
 
 /// NTC to GND under a pull-up to VDD: `V_adc = VDD * R_ntc / (pullup + R_ntc)`.
