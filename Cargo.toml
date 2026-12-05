@@ -3,18 +3,20 @@ resolver = "2"
 
 [package]
 name    = "osc-servo-ch32"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
+description = "The CH32 chip layer of the OpenServoCore servo: HAL, providers for the drivers and the runtime that wires them to the kernel."
+repository  = "https://github.com/OpenServoCore/osc-servo-ch32"
+readme      = "README.md"
 
 [dependencies]
 ch32-metapac     = { version = "0.1.2", default-features = false, features = ["pac"] }
 heapless         = "0.9"
-osc-servo-core         = { path = "../lib/core" }
-osc-servo-drivers      = { path = "../lib/drivers" }
+osc-servo-core         = { git = "https://github.com/OpenServoCore/osc-servo-core", branch = "main" }
+osc-servo-drivers      = { git = "https://github.com/OpenServoCore/osc-servo-drivers", branch = "main" }
 osc-protocol     = { git = "https://github.com/OpenServoCore/osc-protocol", branch = "main" }
 osc-servo-abi    = { git = "https://github.com/OpenServoCore/osc-servo-abi", branch = "main" }
-osc-log          = { path = "../lib/log" }
 portable-atomic  = { version = "1", default-features = false }
 riscv            = "0.12"
 critical-section = "1.2"
@@ -41,7 +43,7 @@ default      = ["ch32v006x8x6", "tinymem"]
 ch32v006x8x6 = ["ch32-metapac/ch32v006x8x6", "tinyboot-ch32/ch32v006x8x6"]
 rt           = ["ch32-metapac/rt"]
 # The image's memcpy, memmove, memset, memcmp and bcmp; off, they come from
-# compiler_builtins, which .github/check-no-mem.sh refuses.
+# compiler_builtins.
 tinymem      = ["dep:tinymem"]
 # Forward the drivers' probe counters (crate::bench pattern).
 bench        = ["osc-servo-drivers/bench"]
@@ -54,4 +56,4 @@ bench-window = ["bench"]
 experiment   = ["osc-servo-core/experiment"]
 # The loop-margin stimulus (kernel sec 2.7).
 loop-margin  = ["osc-servo-core/loop-margin"]
-defmt        = ["dep:defmt", "osc-servo-core/defmt", "osc-servo-drivers/defmt", "osc-log/defmt"]
+defmt        = ["dep:defmt", "osc-servo-core/defmt", "osc-servo-drivers/defmt"]

@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-test:
+    name: build + test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust (nightly + clippy, rustfmt)
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo fmt --check
+        run: cargo fmt --all -- --check
+      - name: cargo clippy
+        run: cargo clippy --tests --features ch32v006x8x6 -- -D warnings
+      - name: cargo build
+        run: cargo build --features ch32v006x8x6
+      - name: cargo test
+        run: cargo test --features ch32v006x8x6 --lib
+      - name: cargo check --features bench
+        run: cargo check --features ch32v006x8x6,bench
+      - name: cargo check --features bench-telcost
+        run: cargo check --features ch32v006x8x6,bench-telcost
+      - name: cargo check --features bench-window
+        run: cargo check --features ch32v006x8x6,bench-window
+      - name: cargo check --features experiment
+        run: cargo check --features ch32v006x8x6,experiment
+      - name: cargo check --features loop-margin
+        run: cargo check --features ch32v006x8x6,loop-margin
