@@ -11,8 +11,8 @@
 //! pins (digital driver disconnected -- provably inert on this board),
 //! MISO/PB5 is an input, and NSS stays internal under SSM.
 //!
-//! Register recipe ported from the `spi_crc` bringup spike (case 9: CRCEN
-//! held across feeds accumulates).
+//! The register recipe was checked on the chip. CRCEN held across feeds
+//! accumulates.
 
 use core::cell::SyncUnsafeCell;
 use core::sync::atomic::{Ordering, compiler_fence};
