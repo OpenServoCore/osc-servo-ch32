@@ -43,19 +43,19 @@ A transfer into a target at 2 mod 4 spends the first half of its first fetched w
 
 ### 2.1 Block alignment
 
-The board app builds with `-C llvm-args=-align-all-nofallthru-blocks=2` (the `osc-dev-v006-app` profile in [`osc-dev-v006 firmware/Cargo.toml`](https://github.com/OpenServoCore/osc-dev-v006/blob/main/firmware/Cargo.toml); the bootloader builds without it). The value is a power of two: every basic block that its layout predecessor does not fall into starts at 0 mod 4. The padding costs flash. The flag does not touch function entries.
+The board app builds with `-C llvm-args=-align-all-nofallthru-blocks=2` (the `osc-dev-v006-app` profile in [`osc-dev-v006 firmware/Cargo.toml`](https://github.com/OpenServoCore/osc-dev-v006/blob/main/firmware/Cargo.toml)). The bootloader builds without it. The value is a power of two. Every basic block that its layout predecessor does not fall into starts at 0 mod 4. The padding costs flash. The flag does not touch function entries. The same profile also sets `-C llvm-args=-align-all-functions=2`.
 
 ### 2.2 Function entries
 
-> **Every out-of-line hot function carries `#[rustc_align(4)]` and is listed in [`scripts/check-hot-align.sh`](https://github.com/OpenServoCore/open-servo-core/blob/main/scripts/check-hot-align.sh).**
+> **Every out-of-line hot function carries `#[rustc_align(4)]` and is on the alignment check's list.**
 
-- The attribute needs `#![feature(fn_align)]`, which the crates holding hot code enable (`osc-servo-core`, the drivers, the control table, the protocol, `osc-servo-ch32` and the app).
-- The pin applies whether or not the function is aligned today. Layout drifts with unrelated edits and with the build path ([README, Firmware](https://github.com/OpenServoCore/open-servo-core/blob/main/README.md#firmware)), so an entry aligned by luck does not stay aligned.
+- The attribute needs `#![feature(fn_align)]`, which `osc-servo-core`, `osc-servo-drivers`, `osc-servo-ch32` and the board app enable. The control-table and osc-protocol crates build on stable Rust and have no alignment pin.
+- The pin applies whether or not the function is aligned today. Layout drifts with unrelated edits and with the build path (the header of [`osc-dev-v006 scripts/build-image.sh`](https://github.com/OpenServoCore/osc-dev-v006/blob/main/scripts/build-image.sh)), so an entry aligned by luck does not stay aligned.
 - The attribute does nothing on an inlined function. Pin only functions that exist as symbols in the ELF: `#[inline(never)]` bodies and the interrupt handlers.
 - The five interrupt bodies share one `.trap.rust` section, so each carries its own pin ([`src/runtime/isr.rs`](../src/runtime/isr.rs)).
-- New hot code adds the attribute and the script entry in the same change.
+- New hot code adds the attribute and the check's entry in the same change.
 
-The script reads the linked image and fails when a listed function enters at 2 mod 4 or is missing (renamed or inlined). CI runs it on the release image and on the bench image.
+The alignment check reads the linked image and fails when a listed function enters at 2 mod 4 or is missing (renamed or inlined). It is a developer's codegen check that runs on the release and bench images. It is not in any repository and not in CI.
 
 ---
 
@@ -139,10 +139,10 @@ A bounds check, an `unwrap` or a checked operation on a hot path that can never 
 
 [`tinymem`](https://github.com/OpenServoCore/tinymem) holds the routines as short assembly loops for cores that run from flash with no cache. `osc-servo-ch32` links it through its `tinymem` feature, on by default. The board app picks the shapes: `unrolled-memcpy` (16 byte copies entered by one computed jump, faster than the byte loop from 3 bytes up on the V006), and the byte loop for the rest. The bootloader does not depend on `tinymem`, links no mem routine and is built by its own `cargo build -p`, so no feature of the app reaches it.
 
-[`.github/check-no-mem.sh`](https://github.com/OpenServoCore/open-servo-core/blob/main/.github/check-no-mem.sh) fails the release or bench image when:
+The mem-routine check is a developer's codegen check. It is not in any repository and not in CI. It fails the release or bench image when:
 
 - a `compiler_builtins` mem routine is linked, or a `memcpy`, `memmove`, `memset`, `memcmp` or `bcmp` symbol is not tinymem's strong global;
-- a function of the hot list ([`scripts/hot-functions.sh`](https://github.com/OpenServoCore/open-servo-core/blob/main/scripts/hot-functions.sh), the list the alignment gate checks) calls one of them and is not on the script's `allowed` list, where each entry carries its reason;
+- a function of the hot list (the list the alignment check reads) calls one of them and is not on the check's `allowed` list, where each entry carries its reason;
 - any `memchr` is linked.
 
 Outside the hot list the plain forms are the rule: a struct assignment, `copy_from_slice`, `fill` and `==` are calls to small routines, and cost a call. On a hot function:
@@ -176,7 +176,7 @@ The TEL row is the worked example: the longer chunk goes to DMA1 CH6 and the sho
 
 ## 7. Arithmetic
 
-Zmmul is hardware 32x32 multiply, high half included, and no divide. A run-time `/` or `%`, or a 64-bit operation LLVM does not expand inline, links a `compiler_builtins` routine of hundreds of cycles. [`.github/check-soft-arith.sh`](https://github.com/OpenServoCore/open-servo-core/blob/main/.github/check-soft-arith.sh) fails the image when any soft divide, modulo, multiply, or 64-bit shift, negate or compare routine is linked.
+Zmmul is hardware 32x32 multiply, high half included, and no divide. A run-time `/` or `%`, or a 64-bit operation LLVM does not expand inline, links a `compiler_builtins` routine of hundreds of cycles. The soft-arithmetic check is a developer's codegen check. It is not in any repository and not in CI. It fails the image when any soft divide, modulo, multiply, or 64-bit shift, negate or compare routine is linked.
 
 | Need | Form |
 | --- | --- |
@@ -194,18 +194,19 @@ Zmmul is hardware 32x32 multiply, high half included, and no divide. A run-time 
 Every image that is flashed, priced or compared comes from [`osc-dev-v006 scripts/build-image.sh`](https://github.com/OpenServoCore/osc-dev-v006/blob/main/scripts/build-image.sh):
 
 ```sh
-osc-dev-v006 scripts/build-image.sh [--bench] <rev> osc-dev-v006
+# in an osc-dev-v006 checkout
+scripts/build-image.sh [--bench] <rev>
 ```
 
-It exports the commit to one fixed path, so one commit always links one layout; a build from a working checkout can link a different one ([README, Firmware](https://github.com/OpenServoCore/open-servo-core/blob/main/README.md#firmware)). Each image prints its sha1.
+It exports the commit to one fixed path, so one commit always links one layout. A build from a working checkout can link a different layout (the script's header says why). Each image prints its sha1.
 
-> **A release image byte-identical to its base needs no bench.** CI is the whole gate.
+> **A release image byte-identical to its base needs no bench.** CI and the codegen checks are the whole gate.
 
 ### 8.2 Static
 
 - Sections: `llvm-size -A`; a firmware change reports its `.text` delta.
 - Symbols: `llvm-nm -S --size-sort -C`.
-- Disassembly: read the changed path against the fetch model ([sec 1](#1-the-fetch-model)) and price it as the E rows do; check the relaxed pairs ([sec 3.1](#31-checking)) and the alignment script on both images.
+- Disassembly: read the changed path against the fetch model ([sec 1](#1-the-fetch-model)) and price it as the E rows do. Check the relaxed pairs ([sec 3.1](#31-checking)) and run the codegen checks on both images.
 
 ### 8.3 Bench
 
@@ -228,9 +229,9 @@ The budget table ([`osc-servo-core src/budget/mod.rs`](https://github.com/OpenSe
 ## 9. Summary
 
 1. **Code bytes and taken transfers are execution time.** Flash is fetched one 4-byte word per 3 HCLK with no cache; nothing runs from RAM.
-2. **Hot targets sit at 0 mod 4.** Blocks by the board's alignment flag, function entries by `#[rustc_align(4)]` and the alignment script.
+2. **Hot targets sit at 0 mod 4.** Blocks by the board's alignment flag, function entries by `#[rustc_align(4)]` and the alignment check.
 3. **Hot-to-cold spans stay under 4 KiB.** Past it the branch is relaxed into a taken branch on the hot path; count relaxed pairs in every A/B.
 4. **The hot path falls through.** Rare arms are cold, clamps have no panic path, rare and cold bodies are out of line.
-5. **tinymem's mem routines, none called on the hot path, and no soft arithmetic.** Both are guarded in CI.
+5. **tinymem's mem routines, none called on the hot path, and no soft arithmetic.** The codegen checks cover both.
 6. **Large hot copies go to DMA**, small ones to straight-line CPU stores.
 7. **Measure from canonical images.** Byte-identical images need no bench; an A/B states its criterion first and reads its difference against layout noise.
