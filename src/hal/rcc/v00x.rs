@@ -68,7 +68,7 @@ pub fn enable_usart1() {
 }
 
 /// USART2EN lives in PB2PCENR (bit 13) even though the peripheral maps at
-/// the APB1 address - RM sec 3.4.7 (bench-validated, bringup tel_blast).
+/// the APB1 address - RM sec 3.4.7 (checked on the chip).
 #[inline]
 pub fn enable_usart2() {
     RCC.pb2pcenr().modify(|w| w.set_usart2en(true));

@@ -6,7 +6,7 @@ pub use ch32_metapac::dma::vals::{Dir, Pl, Size};
 /// lowest channel number, RM sec 8.2.1). The one hard invariant is that an
 /// inbound RX byte's drain is never deferred past a transport ISR's cursor
 /// read -- a deferred drain hands the service a cursor that hasn't counted
-/// the byte. A bringup spike (`rx_dma_drain_latency`) proved the arbiter
+/// the byte. A test on the chip showed that the arbiter
 /// preempts per-beat, so RX at the top bounds its drain wait to one
 /// in-flight transfer regardless of any competitor's burst length:
 ///
