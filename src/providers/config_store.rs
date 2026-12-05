@@ -241,7 +241,7 @@ impl osc_servo_core::ConfigStore for ConfigStore {
         }
         for (base, len) in IMAGES {
             for slot in [Slot::A, Slot::B] {
-                if !tinyslice::all_eq(stored(base(slot), len), 0xFF) {
+                if stored(base(slot), len).iter().any(|&b| b != 0xFF) {
                     return Err(StoreError);
                 }
             }

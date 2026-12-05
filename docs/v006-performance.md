@@ -149,7 +149,7 @@ Outside the hot list the plain forms are the rule: a struct assignment, `copy_fr
 
 | Need | Form | Example |
 | --- | --- | --- |
-| A short copy of a run-time count | [`tinyslice`](https://github.com/OpenServoCore/tinyslice)'s capped copy, `copy_nonoverlapping_at_most`: no loop, no call | the TEL row's CPU chunk |
+| A short copy of a run-time count | a capped copy written out, `copy_nonoverlapping_at_most` ([`osc-servo-drivers src/copy.rs`](https://github.com/OpenServoCore/osc-servo-drivers/blob/main/src/copy.rs)): no loop, no call | the TEL row's CPU chunk |
 | A field read whole while the kernel may store it | one volatile access of the field's width (`control_table::units`) | the reply snapshot's CPU ends ([`osc-servo-drivers src/bus/snapshot.rs`](https://github.com/OpenServoCore/osc-servo-drivers/blob/main/src/bus/snapshot.rs)) |
 | A word-aligned run of a constant length | a word loop with volatile reads; the constant count unrolls it | the configuration take (`KernelConfig::take`, [`osc-servo-core src/kernel/config.rs`](https://github.com/OpenServoCore/osc-servo-core/blob/main/src/kernel/config.rs)) |
 | Storage filled before it is read | `MaybeUninit` or a `heapless::Vec` (its storage is `MaybeUninit`), so nothing is zeroed | the gather spans in `Dispatcher::read_profile` ([`osc-servo-core src/services/bus/dispatch.rs`](https://github.com/OpenServoCore/osc-servo-core/blob/main/src/services/bus/dispatch.rs)) |
