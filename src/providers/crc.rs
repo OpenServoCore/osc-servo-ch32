@@ -1,4 +1,4 @@
-//! CRC-engine provider (protocol sec 3.2, F6) -- SPI1 as a DMA-fed CRC
+//! CRC-engine provider (protocol sec 3.2, F6) - SPI1 as a DMA-fed CRC
 //! coprocessor. DMA1_CH3 shifts the covered span through SPI1's CRC unit
 //! (16-bit LSB-first = natural-order CRC-16/ARC = osc-CRC-16, protocol sec 3.2); the
 //! accumulator holds across arms so a ring-wrap split or a multi-span read
@@ -8,7 +8,7 @@
 //! lesson): SPI1's reset mapping puts SCK/PC5 and MOSI/PC6 on the motor's
 //! TIM1 AF pins, where every CRC feed would burst 24 MHz clock into the
 //! gate-drive mux. Remap 101 parks SCK/PA1 and MOSI/PA2 on analog-mode
-//! pins (digital driver disconnected -- provably inert on this board),
+//! pins (digital driver disconnected - provably inert on this board),
 //! MISO/PB5 is an input, and NSS stays internal under SSM.
 //!
 //! The register recipe was checked on the chip. CRCEN held across feeds
@@ -80,7 +80,7 @@ impl Crc {
     /// One-shot peripheral bring-up (driver-pattern sec 5.5): clock-gate SPI1,
     /// lock master / SSM / 16-bit mode, load the poly, enable the calculator
     /// last (resets it with the mode fixed), then SPE + TX-DMA. Held live for
-    /// the whole program -- `reset` re-zeros the accumulator per frame.
+    /// the whole program - `reset` re-zeros the accumulator per frame.
     pub fn init() {
         rcc::enable_spi1();
         // Park the SPI functions off the motor pins (module doc). Verify
@@ -93,7 +93,7 @@ impl Crc {
             w.set_ssi(true);
             w.set_br(SpiBaud::DIV_2);
             // 16-bit LSB-first: each little-endian halfword shifts low byte
-            // first, low bit first -- natural wire byte order, so the engine
+            // first, low bit first - natural wire byte order, so the engine
             // computes CRC-16/ARC with no pair packing (protocol sec 3.2, spike
             // spi_crc_lsb_copy). TCRCR holds the bit-reversed checksum;
             // `result` un-reverses it.
@@ -148,7 +148,7 @@ impl bus::CrcEngine for Crc {
         // Toggling CRCEN off->on clears the accumulator with the mode locked.
         // DMA channels are deliberately untouched: disabling one mid-transfer
         // freezes CNTR nonzero, so every later drain spin runs its full
-        // backstop budget (~2.1 ms) -- and a killed CH6
+        // backstop budget (~2.1 ms) - and a killed CH6
         // snapshot copy ships a stale reply tail (the wire arms read it,
         // transport sec 4). Left alone, in-flight transfers drain to zero in us.
         SPI1.ctlr1().write_value(Self::ctlr1(false));

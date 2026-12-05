@@ -1,4 +1,4 @@
-//! RX ring provider (transport sec 5.2) -- binds `RxRing` to DMA1_CH5, the
+//! RX ring provider (transport sec 5.2) - binds `RxRing` to DMA1_CH5, the
 //! USART1 RX byte ring armed once at boot and read as a counted cursor.
 //!
 //! The ring is `#[repr(align(2))]`: an even base is load-bearing so every

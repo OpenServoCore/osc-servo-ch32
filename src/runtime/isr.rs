@@ -87,7 +87,7 @@ fn await_crest_scan() {
 ///
 /// SAFETY (the SESSION exclusivity invariant): `SESSION` is touched only by
 /// the transport ISRs (TIM2 + USART1 + SysTick), which share the bus level
-/// and so never preempt each other -- dispatch at the covered checkpoint /
+/// and so never preempt each other - dispatch at the covered checkpoint /
 /// fast path and the verdict commit/revert all run to completion within one
 /// bus body. The kernel preempts that body but never reaches the session.
 struct BusDispatcher;
@@ -188,7 +188,7 @@ pub fn on_dma_ch1() {
     crate::probe::kernel_other(entry);
 }
 
-/// TIM2 vector -- the break wake (`providers::break_wake`): an overflow
+/// TIM2 vector - the break wake (`providers::break_wake`): an overflow
 /// after 9.5 bit-times of continuous low is a break, unless it is the
 /// same low again after a park.
 ///
@@ -210,7 +210,7 @@ pub fn on_tim2() {
     crate::probe::bus_exit(entry, Body::BreakWake);
 }
 
-/// USART1 vector -- TX arm completion. TCIE is the one enabled source.
+/// USART1 vector - TX arm completion. TCIE is the one enabled source.
 ///
 /// SAFETY: the bus driver is installed before this vector unmasks, and USART1
 /// shares the bus level with TIM2 and SysTick, so no concurrent `&mut` into
@@ -219,7 +219,7 @@ pub fn on_usart1() {
     crate::log::trace!("usart1 isr");
     let entry = crate::probe::bus_entry();
     // This path never reads DATAR: a CPU DATAR read while a byte is
-    // mid-reception kills the byte in the shifter -- no flags, no ring
+    // mid-reception kills the byte in the shifter - no flags, no ring
     // entry, every later anchor shifts (measured; the DMA ladder only
     // protects the byte already in RDR).
     //
@@ -227,7 +227,7 @@ pub fn on_usart1() {
     // reset-value TC can't walk into on_tx_complete before the first reply
     // is armed.
     //
-    // TC is NOT cleared here -- `TxWire::send` clears it per-arm before the
+    // TC is NOT cleared here - `TxWire::send` clears it per-arm before the
     // next arm's DMA starts, and the final arm's release drops
     // TCIE, leaving TC=1 as the natural idle state (STATR reset 0xC0).
     if usart::is_tc(USART1) && usart::is_tcie(USART1) {
@@ -237,7 +237,7 @@ pub fn on_usart1() {
     crate::probe::bus_exit(entry, Body::TxDone);
 }
 
-/// SysTick compare -- one or more framer/chain/rescue deadlines are due, or a
+/// SysTick compare - one or more framer/chain/rescue deadlines are due, or a
 /// `pend_systick` late-arm wake. CNTIF is cleared first: a final deadline body
 /// returns without re-arming and a stale-but-latched flag would re-fire
 /// the IRQ the moment we return.
@@ -259,11 +259,11 @@ pub fn on_deadline_irq() {
 /// `#[qingke_rt::interrupt]` trampolines (save-ra + HPE hardware stacking,
 /// INTSYSCR=0x3 from qingke-rt's startup).
 ///
-/// The "HPE corrupts t0/t2" concern is DEBUNKED (bringup `hpe_matrix`):
+/// A test on the chip DEBUNKED the "HPE corrupts t0/t2" concern. The
 /// stock trampolines survived ~8M IRQ crossings across
 /// single/nested/tail-chain/critical-section/100 kHz-storm legs with zero
 /// corruption. The corruptor was `wlink write-mem`, which resumes the hart
-/// with its scratch registers leaked into the running context -- t0 = the
+/// with its scratch registers leaked into the running context - t0 = the
 /// poked address, t2 = the poked value (canary-captured verbatim). Debug
 /// pokes perturb t0/t2; the runtime is sound.
 #[macro_export]

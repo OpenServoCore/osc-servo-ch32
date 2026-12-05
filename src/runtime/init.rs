@@ -53,7 +53,7 @@ pub fn bringup(
     crate::log::debug!("gpio configured");
 
     // Sole writer to CONFIG: pre-IRQ, pre-`Drivers::install`. Board defaults
-    // first, then the saved image overlays them -- `Drivers::install`
+    // first, then the saved image overlays them - `Drivers::install`
     // reads the effective comms block from the table.
     crate::log::debug!(
         "seed CONFIG: phys=[{}, {}] counts  id={}  baud_idx={}",

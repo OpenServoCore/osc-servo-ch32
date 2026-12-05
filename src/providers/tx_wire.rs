@@ -20,7 +20,7 @@ pub struct TxWire;
 impl bus::TxWire for TxWire {
     fn start_frame(&mut self) {
         crate::log::trace!("tx.start");
-        // send_break (the protocol sec 3 law shape -- a bracketed-M 0x00 character)
+        // send_break (the protocol sec 3 law shape - a bracketed-M 0x00 character)
         // blocks until the break has committed through its stop bit. The
         // shifter is therefore EMPTY when send(arm0) runs: TCIE must
         // stay off until `send` has cleared the gap TC, or the gap TC
@@ -38,7 +38,7 @@ impl bus::TxWire for TxWire {
     fn release(&mut self) {
         // No flag hygiene on the way out (transport sec 7): FE/NE/ORE have no
         // interrupt enable, so whatever latched during our TX window is
-        // inert -- no release-point SR-DR-SR retire is needed.
+        // inert - no release-point SR-DR-SR retire is needed.
         usart::set_tc_irq(USART1, false);
         usart::set_dma_tx(USART1, false);
         dma::disable(dma::Channel::CH4);

@@ -1,17 +1,17 @@
 pub use ch32_metapac::usart::Usart as Regs;
 
-/// osc-native bus bring-up, in the break-framing spike's exact order:
+/// osc-native bus bring-up, in this exact order:
 /// HDSEL single wire, TE/RE, BRR, UE, and only then DMAR in a second CTLR3
-/// write. The sequencing is load-bearing for the released idle level on the
-/// wire: deviations (TE before HDSEL, or DMAR folded into the HDSEL write)
+/// write. The order decides the released idle level on the wire:
+/// deviations (TE before HDSEL, or DMAR folded into the HDSEL write)
 /// leave the HDSEL TX signal latched LOW, and through the AF_OD listening
 /// pin that clamps the whole bus (wire stuck low at idle, rose the moment
 /// PC0 left AF mode).
-/// No IDLE interrupt -- the framer sources all timing from the ring cursor
+/// No IDLE interrupt - the framer sources all timing from the ring cursor
 /// and SysTick, never from IDLE.
 ///
 /// No receive interrupt at all (protocol sec 3.4): the break wake is TIM2 on
-/// the bus pin (`providers::break_wake`), and EIE is never set -- FE/NE/ORE
+/// the bus pin (`providers::break_wake`), and EIE is never set - FE/NE/ORE
 /// latch silently and nothing services them.
 #[inline]
 pub fn init_bus(r: Regs, brr: u32) {
@@ -26,17 +26,17 @@ pub fn init_bus(r: Regs, brr: u32) {
 }
 
 /// Send the protocol-law break (protocol sec 3): one 9-bit
-/// `0x00` character under a bracketed M=1 -- start + 9 data lows = 10 low
+/// `0x00` character under a bracketed M=1 - start + 9 data lows = 10 low
 /// bit-times, then a clean stop. Replaces SBK, whose ~14-bit shape is
 /// off-law and a byte-sync hazard at LIN-mode receivers (bridge-class
 /// hosts: their break detector re-arms start hunting at bit 10 while SBK
-/// still holds the line low -- measured per-servo phase-dependent
+/// still holds the line low - measured per-servo phase-dependent
 /// head-of-reply corruption).
 ///
 /// Blocks until the character's stop bit commits (TC), the same
 /// shifter-state contract the SBK path kept: when this returns the wire
 /// has carried the whole break, DR is free for arm0's first byte, and
-/// the M flips have bracketed a COMPLETED character -- no format change
+/// the M flips have bracketed a COMPLETED character - no format change
 /// ever touches a shifting byte. Runs only inside the TX claim window,
 /// where RX is muted (HDSEL, F9) or held at mark (buffer), so the M
 /// flips are invisible to our own receiver. The wait bound is the
@@ -109,7 +109,7 @@ pub fn init_tx_only(r: Regs, brr: u32) {
     r.ctlr3().modify(|w| w.set_dmat(true));
 }
 
-/// Live BRR write -- no UE bounce. Caller must ensure no TX/RX is in flight
+/// Live BRR write - no UE bounce. Caller must ensure no TX/RX is in flight
 /// (retuning mid-byte garbages the wire); the driver applies baud changes
 /// only on an idle bus (deferred config, transport sec 3). The UE bounce
 /// is avoided for cause: dropping UE re-latches the HDSEL TX output to the

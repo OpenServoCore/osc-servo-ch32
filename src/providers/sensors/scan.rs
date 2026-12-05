@@ -169,7 +169,7 @@ const DMA_CFG: dma::Config = dma::Config {
 /// Install the board's channel order and program RSQR from it. Bringup-only,
 /// pre-IRQ; sole writer.
 pub(crate) fn seed_seq(channels: [adc::Channel; ADC_SCAN_LEN]) {
-    // SAFETY: see fn doc -- no reader exists before IRQs enable.
+    // SAFETY: see fn doc - no reader exists before IRQs enable.
     unsafe { *SEQ.get() = channels };
     adc::set_sequence(seq());
 }

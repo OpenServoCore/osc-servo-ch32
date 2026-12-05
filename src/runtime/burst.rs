@@ -15,7 +15,7 @@
 //! constraints the swap is built around (RM sec 9.3.3, 9.2.2, and the V006
 //! latching-request fact): any CTLR2 write with ADON set starts a conversion,
 //! ADON off->on costs tSTAB so ADON is never touched here, and a DMA request
-//! pulsed at a disabled channel latches and fires at re-enable -- so the
+//! pulsed at a disabled channel latches and fires at re-enable - so the
 //! request source gated is always `ADC.CTLR2.DMA`, never `DMA1_CH1.CR.EN`.
 
 use core::cell::SyncUnsafeCell;
@@ -106,7 +106,7 @@ static FSM: SyncUnsafeCell<Fsm> = SyncUnsafeCell::new(Fsm {
 
 #[inline(always)]
 fn fsm() -> &'static mut Fsm {
-    // SAFETY: see the FSM doc -- reached only from the PFIC HIGH vectors,
+    // SAFETY: see the FSM doc - reached only from the PFIC HIGH vectors,
     // which never preempt each other.
     unsafe { &mut *FSM.get() }
 }
@@ -364,8 +364,8 @@ fn step(t: &ControlTableCell) {
 /// The tail then fixes the scan geometry (trough slots at offset 0, peak at
 /// `ADC_SCAN_LEN`), which is decided by which scan the freshly-opened tap
 /// delivers first. `arm_scan` is one CTLR2 write, and with ADON already on it
-/// starts a scan itself; that scan is the trough scan, and UG's TRGO -- fired
-/// on the very next instruction -- is swallowed by the busy converter, so the
+/// starts a scan itself; that scan is the trough scan, and UG's TRGO - fired
+/// on the very next instruction - is swallowed by the busy converter, so the
 /// next crest TRGO fills the peak half. If the ADON on->on write should ever
 /// NOT start a conversion, UG's own TRGO starts the trough scan instead and
 /// the geometry is the same. A preemption between the two stores is the one

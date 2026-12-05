@@ -5,13 +5,13 @@ pub use ch32_metapac::dma::vals::{Dir, Pl, Size};
 /// DMA1 priority ladder (arbiter: higher `Pl` wins; equal `Pl` breaks by
 /// lowest channel number, RM sec 8.2.1). The one hard invariant is that an
 /// inbound RX byte's drain is never deferred past a transport ISR's cursor
-/// read -- a deferred drain hands the service a cursor that hasn't counted
+/// read - a deferred drain hands the service a cursor that hasn't counted
 /// the byte. A test on the chip showed that the arbiter
 /// preempts per-beat, so RX at the top bounds its drain wait to one
 /// in-flight transfer regardless of any competitor's burst length:
 ///
-///   VERYHIGH  CH5 RX ring          -- inbound bytes, never deferred
-///             CH7 TIM2_CH2 zero    -- one halfword into the break detector's
+///   VERYHIGH  CH5 RX ring           - inbound bytes, never deferred
+///             CH7 TIM2_CH2 zero     - one halfword into the break detector's
 ///                                    counter per rising bus edge (TIM2_CH2
 ///                                    has no other channel; I2C1_RX shares
 ///                                    it). It must land before the next low
@@ -21,20 +21,20 @@ pub use ch32_metapac::dma::vals::{Dir, Pl, Size};
 ///                                    the tie, so each waits at most one beat
 ///                                    of the other; at HIGH it would lose
 ///                                    every beat of a snapshot copy
-///   HIGH      CH1 ADC              -- motor kernel; wins HIGH ties (lowest #)
-///             CH2 TIM2_UP stamp    -- one halfword of the RX ring's count
+///   HIGH      CH1 ADC               - motor kernel; wins HIGH ties (lowest #)
+///             CH2 TIM2_UP stamp     - one halfword of the RX ring's count
 ///                                    (TIM3's through a CAL train) into the
 ///                                    break-stamp ring per detector overflow.
 ///                                    Below RX by priority, so it never
 ///                                    defers a byte; above CH4/CH6 by number,
 ///                                    so a snapshot copy never defers it past
 ///                                    one beat
-///             CH4 TX               -- reply wire arms
-///             CH6 M2M              -- copies the reply payload into the
+///             CH4 TX                - reply wire arms
+///             CH6 M2M               - copies the reply payload into the
 ///                                    snapshot for CRC + wire, or, while a
 ///                                    TEL burst streams, the rows into the
 ///                                    frame images
-///   MEDIUM    CH3 SPI-CRC feed     -- must run BEHIND CH6 so the copy it reads
+///   MEDIUM    CH3 SPI-CRC feed      - must run BEHIND CH6 so the copy it reads
 ///                                    is written first (producer -> consumer)
 ///
 /// RX CRC feeds the SPI engine straight from the ring (no M2M staging), so

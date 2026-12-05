@@ -130,7 +130,7 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
 
         // Clock-trim loop (protocol sec 8.3): the transport measures
         // host-instruction byte cadence ISR-side; the correction lands here,
-        // outside any transport ISR. A correction is <= 4 steps (~1%) -- well
+        // outside any transport ISR. A correction is <= 4 steps (~1%) - well
         // inside the framing budget vs a crystal host, so trimming over a live
         // wire is safe (measured: the manual-knob experiment trimmed the
         // fleet mid-traffic with zero errors). The applied total mirrors
@@ -145,7 +145,7 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
         }
 
         // Shunt-burst page copy: republishes one page of the frozen capture
-        // into the BURST window. Main-loop side on purpose -- the copy is
+        // into the BURST window. Main-loop side on purpose - the copy is
         // ~120 words and has no business inside a 20 kHz ISR.
         crate::runtime::burst::poll_page(&crate::runtime::statics::SHARED);
 
@@ -164,7 +164,7 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
         // mask is load-bearing: `bus()` is otherwise `&mut`-owned by the
         // transport ISRs, so masking the bus level is what makes this
         // main-loop reach-in non-aliasing. Flash writes stay out of the ISR
-        // bodies -- the stall is lethal under a live control loop.
+        // bodies - the stall is lethal under a live control loop.
         #[cfg(target_arch = "riscv32")]
         if let Some(reboot) =
             pfic::mask_bus(|| unsafe { crate::runtime::Drivers::bus() }.take_reboot())
