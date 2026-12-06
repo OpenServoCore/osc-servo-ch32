@@ -1,6 +1,6 @@
 pub use ch32_metapac::usart::Usart as Regs;
 
-/// osc-native bus bring-up, in this exact order:
+/// OSC bus bring-up, in this exact order:
 /// HDSEL single wire, TE/RE, BRR, UE, and only then DMAR in a second CTLR3
 /// write. The order decides the released idle level on the wire:
 /// deviations (TE before HDSEL, or DMAR folded into the HDSEL write)
