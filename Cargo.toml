@@ -15,14 +15,14 @@ ch32-metapac     = { version = "0.1.2", default-features = false, features = ["p
 heapless         = "0.9"
 osc-servo-core         = { git = "https://github.com/OpenServoCore/osc-servo-core", branch = "main" }
 osc-servo-drivers      = { git = "https://github.com/OpenServoCore/osc-servo-drivers", branch = "main" }
-osc-protocol     = { git = "https://github.com/OpenServoCore/osc-protocol", branch = "main" }
+osc-protocol     = "0.1"
 osc-servo-abi    = { git = "https://github.com/OpenServoCore/osc-servo-abi", branch = "main" }
 portable-atomic  = { version = "1", default-features = false }
 riscv            = "0.12"
 critical-section = "1.2"
-dma-buffers      = { git = "https://github.com/OpenServoCore/dma-buffers", branch = "main" }
+dma-buffers      = "0.1"
 defmt            = { version = "1", optional = true }
-tinymem          = { git = "https://github.com/OpenServoCore/tinymem", optional = true }
+tinymem          = { version = "0.1", optional = true }
 
 # RISC-V targets lack hardware CAS; opt into the single-core assumption so
 # RMW lowers to lw/sw pairs instead of pulling in critical-section. Host
