@@ -1,10 +1,8 @@
 [board]
 name = "osc-dev-v006"
 revision = "2A"
-# The tinyboot compatibility key: the app and the bootloader both take it
-# from here. The 2A bootloaders in the field hold this key.
-compat = "osc-dev-v006"
-hw_rev = 2
+# The two name the images: tinyboot's compatibility key `<name>/<revision>`
+# and the identity's hardware revision, the revision's hex byte.
 
 [chip]
 # TSSOP-20; bonds the same ports as the F8U7 (datasheet Table 2-1-1).
