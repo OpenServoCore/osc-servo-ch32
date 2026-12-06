@@ -85,7 +85,7 @@ The image's `build.rs` uses [osc-board-spec](https://github.com/OpenServoCore/os
 - [osc-servo-drivers docs/driver-pattern.md](https://github.com/OpenServoCore/osc-servo-drivers/blob/main/docs/driver-pattern.md): the layering this crate follows, with its `hal`, `cfg`, `providers` and `runtime` modules.
 - [osc-servo-firmware](https://github.com/OpenServoCore/osc-servo-firmware): the board configs, the app and the bootloader, and the image build script.
 - [osc-dev-v006](https://github.com/OpenServoCore/osc-dev-v006): the development board.
-- [osc-bus](https://github.com/OpenServoCore/osc-bus) and [osc-host-ch32](https://github.com/OpenServoCore/osc-host-ch32): the command line tool and the USB adapter that talk to the servo over its bus.
+- [osc-bus](https://github.com/OpenServoCore/osc-bus) and [osc-adapter-ch32](https://github.com/OpenServoCore/osc-adapter-ch32): the command line tool and the USB adapter that talk to the servo over its bus.
 
 ## Contributing
 
