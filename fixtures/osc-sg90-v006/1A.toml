@@ -1,0 +1,102 @@
+# Pins from docs/board-reference.md (pinout table) and the netlist: IN1
+# (U3 pin 12) on PC5 T1C2, IN2 (pin 13) on PC6 T1C3; OUT1 -> MOT_A -> VSNA
+# on PC4 (A2), OUT2 -> MOT_B -> VSNB on PD2 (A3). No lamp (PC7 is not
+# connected) and no input diode (D1 is the bus clamp). No board is built
+# yet, so every measured value is BENCH: it starts at the 2A number or the
+# nominal.
+
+[board]
+name = "osc-sg90-v006"
+revision = "1A"
+# The tinyboot compatibility key: the app and the bootloader both take it
+# from here.
+compat = "osc-sg90-v006/1A"
+hw_rev = 0x1A
+
+[chip]
+part = "CH32V006F8U7"
+hclk_hz = 48_000_000
+
+[bus]
+usart = "USART1"
+remap = 3              # TX PC0 (DATA). HDSEL: RX is internal.
+break_tim2_remap = 4   # TIM2 CH1 on PC0, the break wake's TI1.
+drive = "OpenDrain"
+tx_en = "None"
+
+[boot]
+baud = "B500000"
+# The WCH-LinkE serial bridge drops bytes from 3M bursts over 256 B.
+payload_bytes = 240
+addressing = "ChipUid"
+
+[motor]
+# Remap 8, not 7: 7 also puts CH1N on PC0, the bus pin, and clamps the bus.
+tim1_remap = 8
+in1 = "CH2"   # PC5: the reverse of the dev board
+in2 = "CH3"   # PC6
+
+# No [led]: PC7 is not connected.
+
+[wiring.drv_en]
+pin = "PC3"
+active = "High"
+
+[wiring.current_sense]
+gain_milli = 8_000   # 12K / 1K5; 0.804 V/A on 100 mOhm with the pull-ups reads 8.04. BENCH
+[wiring.current_sense.opa]
+pos = "PD3"   # OPP2: no RST_MODE write, PD7 stays the reset pin
+neg = "PA1"
+out = "PD4"
+
+[wiring.sensors]
+pos = "A5"
+vmotor = ["A2", "A3"]   # OUT1 tap, OUT2 tap
+vbus = "A0"
+ntc = "A6"
+
+[calibration]
+shunt_r_mohm = 100
+rail_drop_mv = 0            # no input diode on the schematic
+rail_floor_mv = 3500        # BENCH: PJ54M33 dropout, not the 2A walk
+vdd_mv = 3300               # BENCH: the LDO is +/-2 %
+i_window_min_ticks = 64     # BENCH (gain 8 network)
+v_window_min_ticks = 93     # BENCH (taps copy 3A on purpose: same settle expected)
+bemf_window_min_ticks = 93  # BENCH
+bridge_min_ticks = 27       # BENCH: DRV8837
+bias_brake_min_ticks = 960  # BENCH
+vmotor_divider = { top_ohm = 6_800, bot_ohm = 1_500 }
+vbus_divider = { top_ohm = 6_800, bot_ohm = 1_500 }
+vmotor_bias = { top_ohm = 470, bot_ohm = 100 }
+ntc = { pullup_ohm = 10_000, r25_ohm = 10_000, beta = 3950, site = "Air" }  # R14 / TH1
+
+[calibration.i_settle_gain]   # BENCH: placeholder 2A table
+start_ticks = 40
+q15 = [37138, 35303, 34342, 33918, 33643, 33470, 33374, 33259, 33213, 33156, 33103,
+       33052, 33020, 32982, 32938, 32900, 32868, 32841, 32824, 32806, 32785]
+
+[characterization]   # no stage 1 yet: every word 0
+window_scale_q15 = 0
+terminal_offset_q4 = 0
+brake_loop_mohm = 0
+crest_sample_ticks = 0
+shunt_on_lag_q4 = 0
+tap_on_lag_q4 = 0
+off_lag_q4 = 0
+shunt_settle_q4 = 0
+
+[defaults]
+pos_min_phys_counts = 0
+pos_max_phys_counts = 4095
+id = 1
+baud = "B1000000"
+
+[protection]
+yield_current_ma = 250
+stall_release_ma = 90
+oc_trip_ma = 2200   # BENCH: DRV8837 OCP can trip from 1.9 A; the chain saturates near +2.56 A
+oc_trip_us = 400
+thermal_tau_s = 4
+cutoff_cc = 9000
+rail_source_mohm = 800
+drive_polarity = true   # BENCH

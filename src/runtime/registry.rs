@@ -14,19 +14,22 @@
 use core::cell::SyncUnsafeCell;
 
 use osc_servo_drivers::bus::ServoBus;
+#[cfg(stat_led)]
 use osc_servo_drivers::led::Led;
 use osc_servo_drivers::traits::bus::Providers;
 
-use crate::cfg::board_wiring::BoardWiring;
 use crate::providers::break_stamps::BreakStamps;
 use crate::providers::crc::Crc;
 use crate::providers::deadline::Deadline;
+#[cfg(stat_led)]
 use crate::providers::digital_out::DigitalOut;
+#[cfg(stat_led)]
 use crate::providers::monotonic::Monotonic;
 use crate::providers::ring::RxRing;
 use crate::providers::tx_wire::TxWire;
 use crate::providers::usart_baud::UsartBaud;
 
+#[cfg(stat_led)]
 type StatLed = Led<DigitalOut, Monotonic>;
 
 /// Bundle of the chip-side providers the `ServoBus` composite consumes
@@ -55,11 +58,13 @@ struct BusCell(SyncUnsafeCell<Option<Bus>>);
 unsafe impl Sync for BusCell {}
 
 struct Cells {
+    #[cfg(stat_led)]
     stat_led: SyncUnsafeCell<Option<StatLed>>,
     bus: BusCell,
 }
 
 static CELLS: Cells = Cells {
+    #[cfg(stat_led)]
     stat_led: SyncUnsafeCell::new(None),
     bus: BusCell(SyncUnsafeCell::new(None)),
 };
@@ -81,15 +86,19 @@ impl Drivers {
     /// Out of line: inlined, the bus's construction (a memcpy call) would
     /// land in `__run` beside the main loop.
     #[inline(never)]
-    pub unsafe fn install(w: &BoardWiring) {
-        // SAFETY: see fn doc.
-        let stat_led = unsafe { &mut *CELLS.stat_led.get() };
-        debug_assert!(stat_led.is_none(), "Drivers: stat_led already installed");
-        *stat_led = Some(Led::new(
-            DigitalOut::new(crate::cfg::chip::STAT_LED_PIN, w.stat_led_active.inverted()),
-            Monotonic,
-            w.stat_led_active,
-        ));
+    pub unsafe fn install() {
+        #[cfg(stat_led)]
+        {
+            let (pin, active) = crate::cfg::chip::STAT_LED;
+            // SAFETY: see fn doc.
+            let stat_led = unsafe { &mut *CELLS.stat_led.get() };
+            debug_assert!(stat_led.is_none(), "Drivers: stat_led already installed");
+            *stat_led = Some(Led::new(
+                DigitalOut::new(pin, active.inverted()),
+                Monotonic,
+                active,
+            ));
+        }
 
         // The table is the comms authority here - a saved image's id/baud
         // must be what the bus comes up as, not the board defaults.
@@ -119,6 +128,7 @@ impl Drivers {
 
     /// SAFETY: bringup installs `stat_led` before main loop runs; runtime
     /// access is from main-loop callers only.
+    #[cfg(stat_led)]
     #[inline(always)]
     pub unsafe fn stat_led() -> &'static mut StatLed {
         // SAFETY: see fn doc.

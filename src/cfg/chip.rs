@@ -1,42 +1,25 @@
-//! V006-board-fixed constants. Anything in [`super::BoardWiring`] is
-//! board-tunable; anything here is determined by the chip + this board's
-//! schematic and lives in one place.
+//! The chip's fixed facts, and the board's pins: the bus, break-wake and
+//! motor remaps, the motor channels and the STAT lamp come from the board
+//! config the build reads (`OSC_BOARD`, written by osc-board-spec), so the
+//! constants stay `const` at every use site. Anything in
+//! [`super::BoardWiring`] is tunable per board and passed to `run!`.
 
-use crate::hal::{Pin, Tim1Mapping, Tim2Mapping, UsartMapping, adc, timer};
+use crate::hal::{Pin, Tim1Mapping, adc, timer};
 
-// === OSC bus (USART1 HDSEL single wire on PC0, see providers/tx_wire) ===
+// === The board's pins (`BUS_USART_MAPPING`, `BREAK_TIM2_MAPPING`,
+// `MOTOR_TIM1_MAPPING`, `MOTOR_IN1_CH`, `MOTOR_IN2_CH`, `STAT_LED`) ===
 
-pub const BUS_USART_MAPPING: UsartMapping = UsartMapping::Usart1Remap3;
+include!(concat!(env!("OUT_DIR"), "/board_pins.rs"));
 
 // The break wake (providers/break_wake) is TIM2's TI1 on the bus pin.
-// Remap4 also places CH2 on PC1, CH3 on PC3 and CH4 on PB6; CH2 is an input
-// on TI1, CH3 and CH4 stay disabled, and PC3 (DRV_EN) is a plain GPIO output
-// that takes no AF signal, so no TIM2 function ever drives a pin.
-pub const BREAK_TIM2_MAPPING: Tim2Mapping = Tim2Mapping::Remap4;
 const _: () = assert!(BREAK_TIM2_MAPPING.ch1_pin() as u8 == BUS_USART_MAPPING.tx_pin() as u8);
 
-// === Motor + STAT (TIM1 Remap8) ===
-//
-// Remap8, not Remap7: identical pins for every channel this board uses
-// (CH2/PC5, CH3/PC6, CH4/PC7 - the schematic's T1Cx_7 pins), but a remap
-// places FUNCTIONS, used or not, and Remap7 also puts the complementary
-// outputs CH1N/CH2N/CH3N on PC0/PC1/PC2 - double-tenanting the bus pin
-// (PC0 = USART1_TX under Usart1Remap3), which the RM forbids. A
-// never-enabled OC function's AF signal is its reset state (0), so
-// whenever HDSEL released the pin the mux fell through to CH1N's 0 and
-// clamped the bus (bench: wire stuck low at idle, rose the instant
-// TIM1EN dropped). Remap8 parks the unused CHxN functions on PA3/PB0/PB1,
-// none bonded on TSSOP20.
-pub const MOTOR_TIM1_MAPPING: Tim1Mapping = Tim1Mapping::Remap8;
-pub const MOTOR_IN1_CH: timer::Channel = timer::Channel::CH3;
-pub const MOTOR_IN2_CH: timer::Channel = timer::Channel::CH2;
 pub const MOTOR_IN1_PIN: Pin = tim1_channel_pin(MOTOR_TIM1_MAPPING, MOTOR_IN1_CH);
 pub const MOTOR_IN2_PIN: Pin = tim1_channel_pin(MOTOR_TIM1_MAPPING, MOTOR_IN2_CH);
 pub const MOTOR_PWM_FREQ_HZ: u32 = 20_000;
-pub const STAT_LED_PIN: Pin = MOTOR_TIM1_MAPPING.ch4_pin();
 /// The compare that starts the injected group (the low-side tap, then the
 /// shunt), whose end is the kernel tick. CH4's output is never enabled, so
-/// its pin stays the STAT LED's GPIO.
+/// its pin stays a GPIO (the STAT lamp's on the dev board).
 pub const LOW_TAP_TRIGGER_CH: timer::Channel = timer::Channel::CH4;
 pub const LOW_TAP_TRIGGER: adc::Jextsel = adc::Jextsel::TIM1_CC4;
 
@@ -117,21 +100,6 @@ impl AnalogChannel {
             Self::A5 => Pin::PD5,
             Self::A6 => Pin::PD6,
             Self::A7 => Pin::PD4,
-        }
-    }
-}
-
-/// GPIOs this board offers as digital outputs (motor DRV_EN).
-#[derive(Copy, Clone)]
-#[repr(u8)]
-pub enum DigitalPin {
-    PC3,
-}
-
-impl DigitalPin {
-    pub const fn pin(self) -> Pin {
-        match self {
-            Self::PC3 => Pin::PC3,
         }
     }
 }

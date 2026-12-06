@@ -8,7 +8,10 @@ pub mod break_wake;
 pub mod config_store;
 pub mod crc;
 pub mod deadline;
+// The STAT lamp's pin and clock; a board without a lamp has neither.
+#[cfg(stat_led)]
 pub mod digital_out;
+#[cfg(stat_led)]
 pub mod monotonic;
 pub mod motor;
 pub mod ring;

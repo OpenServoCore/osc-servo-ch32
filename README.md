@@ -16,9 +16,9 @@ The servo kernel ([osc-servo-core](https://github.com/OpenServoCore/osc-servo-co
 
 ## Getting started
 
-The firmware workspace of [osc-dev-v006](https://github.com/OpenServoCore/osc-dev-v006) is a complete board image to start from. It includes the tinyboot bootloader for the board. Its README covers building the images and flashing them over a WCH-LinkE.
+[osc-servo-firmware](https://github.com/OpenServoCore/osc-servo-firmware) builds the images of every board from this crate, one board config per board revision. It includes the tinyboot bootloader. Its README covers building the images and flashing them over a WCH-LinkE.
 
-Another board adds the crate as a git dependency. The board also adds the bootloader's app crate (`tinyboot-ch32`) and the chip's runtime (`qingke`, `qingke-rt`). The crate is not on crates.io yet.
+A new board on the same chip needs only a board config in osc-servo-firmware. An image built outside osc-servo-firmware adds the crate as a git dependency. The image also adds the bootloader's app crate (`tinyboot-ch32`) and the chip's runtime (`qingke`, `qingke-rt`). The crate is not on crates.io yet.
 
 ```toml
 [dependencies]
@@ -49,7 +49,7 @@ fn main() -> ! {
 }
 ```
 
-The image's `build.rs` uses [osc-board-spec](https://github.com/OpenServoCore/osc-board-spec) to write `board_config.rs` and `board_compat.rs` from the board config, `board.toml`. It also links the `osc-config.x` fragment that this crate ships (`-Tosc-config.x`). The board's `memory.x` defines the flash regions that `osc-config.x` places the slots in: `CONFIG_A`, `CONFIG_B` and `CALIB`. osc-dev-v006 has all of these files. It also has the custom target specification and the build profiles.
+The image's `build.rs` uses [osc-board-spec](https://github.com/OpenServoCore/osc-board-spec) to write `board_config.rs` and `board_compat.rs` from the board config of the revision. This crate's own build script reads the same board config, named by the `OSC_BOARD` environment variable as an absolute path, and writes the board's pins from it: the bus and motor remaps, the motor channels and the STAT lamp, which a board may leave out. A firmware build without `OSC_BOARD` stops with an error. A host build (tests, clippy) uses the dev board's config in `fixtures/`. The image also links the `osc-config.x` fragment that this crate ships (`-Tosc-config.x`). The chip's `memory.x` defines the flash regions that `osc-config.x` places the slots in: `CONFIG_A`, `CONFIG_B` and `CALIB`. osc-servo-firmware has all of these files. It also has the custom target specification and the build profiles.
 
 ## Feature flags
 
@@ -83,7 +83,8 @@ The image's `build.rs` uses [osc-board-spec](https://github.com/OpenServoCore/os
 - [src/hal/SAFETY.md](src/hal/SAFETY.md): the rules for register access from more than one interrupt level.
 - [osc-servo-core docs/osc-servo-kernel.md](https://github.com/OpenServoCore/osc-servo-core/blob/main/docs/osc-servo-kernel.md): the kernel tick, the interrupt priorities and how the chip binds them.
 - [osc-servo-drivers docs/driver-pattern.md](https://github.com/OpenServoCore/osc-servo-drivers/blob/main/docs/driver-pattern.md): the layering this crate follows, with its `hal`, `cfg`, `providers` and `runtime` modules.
-- [osc-dev-v006](https://github.com/OpenServoCore/osc-dev-v006): the development board, its firmware and its image build script.
+- [osc-servo-firmware](https://github.com/OpenServoCore/osc-servo-firmware): the board configs, the app and the bootloader, and the image build script.
+- [osc-dev-v006](https://github.com/OpenServoCore/osc-dev-v006): the development board.
 - [osc-bus](https://github.com/OpenServoCore/osc-bus) and [osc-host-ch32](https://github.com/OpenServoCore/osc-host-ch32): the command line tool and the USB adapter that talk to the servo over its bus.
 
 ## Contributing

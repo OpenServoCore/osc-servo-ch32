@@ -17,6 +17,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     generate_pin_and_usart_mapping(&out)?;
+    generate_board_pins(&out);
 
     // Ship the saved-config linker fragment (`INCLUDE osc-config.x` in a
     // board's memory.x); the link-search path propagates to the board link.
@@ -26,6 +27,53 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     println!("cargo:rerun-if-changed=build.rs");
     Ok(())
+}
+
+/// The board's pins (`cfg::chip`), from the board config `OSC_BOARD` names
+/// by its absolute path; the firmware's build entry point sets it per board
+/// revision. A host build (tests, clippy) without it reads the dev board's
+/// fixture.
+fn generate_board_pins(out: &Path) {
+    println!("cargo:rerun-if-env-changed=OSC_BOARD");
+    let path = match env::var_os("OSC_BOARD") {
+        Some(p) => PathBuf::from(p),
+        None if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("riscv32") => fail(
+            "OSC_BOARD is unset: build the images through `cargo xtask build <board> <rev>` \
+             in osc-servo-firmware",
+        ),
+        None => Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap())
+            .join("fixtures/osc-dev-v006/2A.toml"),
+    };
+    if !path.is_absolute() {
+        fail(&format!(
+            "OSC_BOARD={}: the board config's absolute path",
+            path.display()
+        ));
+    }
+    println!("cargo:rerun-if-changed={}", path.display());
+    let chip = osc_board_spec::read_chip(&path).unwrap_or_else(|e| fail(&e.to_string()));
+    let feature = format!("CARGO_FEATURE_{}", chip.family.to_uppercase());
+    if env::var_os(feature).is_none() {
+        fail(&format!(
+            "{}: {} is a {} part: build with the `{}` feature",
+            path.display(),
+            chip.part,
+            chip.family,
+            chip.family
+        ));
+    }
+    let pins = osc_board_spec::emit_pins(&path).unwrap_or_else(|e| fail(&e.to_string()));
+    // A board with no lamp compiles no lamp code.
+    println!("cargo:rustc-check-cfg=cfg(stat_led)");
+    if pins.stat_led {
+        println!("cargo:rustc-cfg=stat_led");
+    }
+    fs::write(out.join("board_pins.rs"), pins.rust).expect("write board_pins.rs");
+}
+
+fn fail(message: &str) -> ! {
+    eprintln!("{message}");
+    std::process::exit(1)
 }
 
 fn port_index(port: char) -> usize {

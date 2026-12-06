@@ -118,7 +118,7 @@ pub fn bringup(
     // ::new` applies the table's effective baud to the already-configured
     // BRR and break-wake reload.
     // SAFETY: bringup-only, pre-IRQ; sole writer.
-    unsafe { Drivers::install(wiring) };
+    unsafe { Drivers::install() };
     crate::log::debug!("drivers installed");
 
     start_center_aligned_pwm(pre.pwm_psc, pre.pwm_arr);
@@ -182,10 +182,11 @@ fn enable_clocks_and_remaps(w: &BoardWiring) {
 
     rcc::init_pll();
     rcc::enable_afio();
-    rcc::enable_gpio(chip::STAT_LED_PIN.port_index());
+    #[cfg(stat_led)]
+    rcc::enable_gpio(chip::STAT_LED.0.port_index());
     rcc::enable_gpio(chip::MOTOR_IN1_PIN.port_index());
     rcc::enable_gpio(chip::MOTOR_IN2_PIN.port_index());
-    rcc::enable_gpio(w.drv_en.pin.pin().port_index());
+    rcc::enable_gpio(w.drv_en.pin.port_index());
     rcc::enable_gpio(opa_pos.port_index());
     rcc::enable_gpio(opa_neg.port_index());
     rcc::enable_gpio(opa_out.port_index());
@@ -206,7 +207,7 @@ fn enable_clocks_and_remaps(w: &BoardWiring) {
 }
 
 fn configure_pins(w: &BoardWiring) {
-    let drv_en_pin = w.drv_en.pin.pin();
+    let drv_en_pin = w.drv_en.pin;
     // Boot to the inactive level (driver disabled) before flipping to output.
     gpio::configure(drv_en_pin, PinMode::OUTPUT_PUSH_PULL);
     gpio::set_level(drv_en_pin, w.drv_en.inactive());
