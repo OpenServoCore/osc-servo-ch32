@@ -8,10 +8,8 @@
 [board]
 name = "osc-sg90-v006"
 revision = "1A"
-# The tinyboot compatibility key: the app and the bootloader both take it
-# from here.
-compat = "osc-sg90-v006/1A"
-hw_rev = 0x1A
+# The two name the images: tinyboot's compatibility key `<name>/<revision>`
+# and the identity's hardware revision, the revision's hex byte.
 
 [chip]
 part = "CH32V006F8U7"
