@@ -10,7 +10,7 @@ Code is authoritative; when this doc and the code disagree, fix the doc.
 
 ## 1. The fetch model
 
-The core is a QingKe V2 at HCLK (the core clock) 48 MHz, ISA RV32EC with Zmmul ([`riscv32ec_zmmul-unknown-none-elf.json`](https://github.com/OpenServoCore/osc-dev-v006/blob/main/firmware/riscv32ec_zmmul-unknown-none-elf.json)). It runs every instruction from flash.
+The core is a QingKe V2 at HCLK (the core clock) 48 MHz, ISA RV32EC with Zmmul ([`riscv32ec_zmmul-unknown-none-elf.json`](https://github.com/OpenServoCore/osc-servo-firmware/blob/main/chips/riscv32ec_zmmul-unknown-none-elf.json)). It runs every instruction from flash.
 
 | Fact | Consequence |
 | --- | --- |
@@ -43,7 +43,7 @@ A transfer into a target at 2 mod 4 spends the first half of its first fetched w
 
 > **In the app image, every function entry, and every block that its layout predecessor does not fall into, starts at 0 mod 4.**
 
-The board app builds with `-C llvm-args=-align-all-nofallthru-blocks=2` and `-C llvm-args=-align-all-functions=2` (the `osc-dev-v006-app` profile in [`osc-dev-v006 firmware/Cargo.toml`](https://github.com/OpenServoCore/osc-dev-v006/blob/main/firmware/Cargo.toml)). Each value is the log2 of the alignment, so 2 means 4 bytes. The first flag aligns every basic block that its layout predecessor does not fall into. The second flag aligns every function entry. The padding costs flash. Fat LTO generates the code in the binary crate, so the flags cover the whole app image. The bootloader builds without them.
+The board app builds with `-C llvm-args=-align-all-nofallthru-blocks=2` and `-C llvm-args=-align-all-functions=2` (the `osc-servo-app` profile in [`osc-servo-firmware Cargo.toml`](https://github.com/OpenServoCore/osc-servo-firmware/blob/main/Cargo.toml)). Each value is the log2 of the alignment, so 2 means 4 bytes. The first flag aligns every basic block that its layout predecessor does not fall into. The second flag aligns every function entry. The padding costs flash. Fat LTO generates the code in the binary crate, so the flags cover the whole app image. The bootloader builds without them.
 
 ---
 
@@ -139,7 +139,7 @@ Off the hot path the plain forms are the rule. A struct assignment, `copy_from_s
 
 Implicit calls count on a hot function too: struct moves, array initialisation and zeroing, `copy_from_slice`, `fill`, and `==` on arrays. A plain copy or fill loop compiles into `memcpy` or `memset`.
 
-The USB adapter's firmware is in the [osc-host-ch32](https://github.com/OpenServoCore/osc-host-ch32) repository.
+The USB adapter's firmware is in the [osc-adapter-ch32](https://github.com/OpenServoCore/osc-adapter-ch32) repository.
 
 ---
 
@@ -173,11 +173,11 @@ Zmmul is hardware 32x32 multiply, high half included, and no divide. A run-time 
 
 ### 8.1 Build
 
-Every image that is flashed, priced or compared comes from [`osc-dev-v006 scripts/build-image.sh`](https://github.com/OpenServoCore/osc-dev-v006/blob/main/scripts/build-image.sh):
+Every image that is flashed, priced or compared comes from [`osc-servo-firmware scripts/build-image.sh`](https://github.com/OpenServoCore/osc-servo-firmware/blob/main/scripts/build-image.sh):
 
 ```sh
-# in an osc-dev-v006 checkout
-scripts/build-image.sh [--bench] <rev>
+# in an osc-servo-firmware checkout
+scripts/build-image.sh [--bench] <commit> [<board>/<revision>...]
 ```
 
 It exports the commit to one fixed path, so one commit always links one layout. A build from a working checkout can link a different layout (the script's header says why). Each image prints its sha1.
