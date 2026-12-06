@@ -353,7 +353,7 @@ fn configure_adc_dma_scan(w: &BoardWiring) {
     scan::arm_dma();
 }
 
-/// osc-native transport bring-up: USART1 (single-wire HDSEL), the circular
+/// OSC protocol transport bring-up: USART1 (single-wire HDSEL), the circular
 /// RX ring on DMA1_CH5 (armed once), the break stamps on DMA1_CH2 (armed
 /// once, ahead of the detector that requests them), the TIM2 break wake on
 /// the bus pin, and the SPI-CRC engine. TX arms (DMA1_CH4) are configured

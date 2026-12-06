@@ -4,7 +4,7 @@
 
 use crate::hal::{Pin, Tim1Mapping, Tim2Mapping, UsartMapping, adc, timer};
 
-// === osc-native bus (USART1 HDSEL single wire on PC0, see providers/tx_wire) ===
+// === OSC bus (USART1 HDSEL single wire on PC0, see providers/tx_wire) ===
 
 pub const BUS_USART_MAPPING: UsartMapping = UsartMapping::Usart1Remap3;
 
