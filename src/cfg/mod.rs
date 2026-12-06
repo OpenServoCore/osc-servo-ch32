@@ -4,7 +4,7 @@ pub mod chip;
 pub use board_wiring::{
     AdcPins, BoardWiring, Calibration, CurrentSenseConfig, Divider, DrvEn, Ntc,
 };
-pub use chip::{AnalogChannel, DigitalPin};
+pub use chip::AnalogChannel;
 
 use osc_servo_abi::units::{ShuntChain, vmotor_counts};
 use osc_servo_core::board::{assert_calib_board, assert_rail_floor, calib_board, protection_seed};

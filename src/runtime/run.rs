@@ -3,10 +3,12 @@
 //! boot, installs the kernel + IRQs, and enters the main loop.
 
 use osc_servo_abi::table::field;
+#[cfg(stat_led)]
 use osc_servo_drivers::traits::Monotonic as _;
 
 use crate::cfg::{BoardConfig, Precomputed, chip};
 use crate::hal::{gpio, pfic, rcc};
+#[cfg(stat_led)]
 use crate::providers::monotonic::Monotonic;
 use crate::runtime::control_io::Ch32ControlIo;
 
@@ -48,7 +50,9 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
         framing_drop_count: 0,
     };
     let mut tel_published: u16 = 0;
+    #[cfg(stat_led)]
     let mut lamp_test = crate::runtime::stat::LampTest::new(Monotonic.ticks());
+    #[cfg(stat_led)]
     let mut flash = crate::runtime::stat::Flash::default();
     loop {
         // Transport RX/TX/deadlines are ISR-driven (TIM2 + USART1 + SysTick
@@ -56,36 +60,40 @@ pub fn __run(cfg: BoardConfig, pre: Precomputed) -> ! {
         // link-diagnostics publish, the deferred-reboot poll, and sleep. Its
         // reach-ins into bus state mask the bus level only (`pfic::mask_bus`):
         // the kernel never waits on the main loop.
-        //
-        // STAT lamp (`runtime::stat`). The `wfi` wake cadence is the poll
-        // cadence: the 20 kHz kernel tick at the slowest.
-        // A write landing from an ISR between the two loads costs one stale
-        // pass.
         let table = &crate::runtime::statics::SHARED.table;
-        let fault_code = table.get(field::telemetry::state::FAULT_CODE);
-        let refused_modes = table.get(field::telemetry::state::REFUSED_MODES);
-        // A host flash request (`bench_lamp_ticks`) is taken and zeroed
-        // here. The mask folds the take against a commit landing from the
-        // bus, which is the field's only other writer.
-        let flash_ticks = pfic::mask_bus(|| {
-            let f = field::control::stat::BENCH_LAMP_TICKS;
-            let ticks = table.get(f);
-            if ticks != 0 {
-                table.set(f, 0);
-            }
-            ticks
-        });
-        let now = Monotonic.ticks();
-        flash.request(now, flash_ticks);
-        // SAFETY: stat_led installed in bringup; main-loop sole accessor.
-        let led = unsafe { crate::runtime::Drivers::stat_led() };
-        led.set_pattern(crate::runtime::stat::pattern(
-            flash.running(now),
-            lamp_test.running(now),
-            fault_code,
-            refused_modes,
-        ));
-        led.poll();
+
+        // STAT lamp (`runtime::stat`), on a board with one. The `wfi` wake
+        // cadence is the poll cadence: the 20 kHz kernel tick at the slowest.
+        #[cfg(stat_led)]
+        {
+            // A write landing from an ISR between the two loads costs one stale
+            // pass.
+            let fault_code = table.get(field::telemetry::state::FAULT_CODE);
+            let refused_modes = table.get(field::telemetry::state::REFUSED_MODES);
+            // A host flash request (`bench_lamp_ticks`) is taken and zeroed
+            // here. The mask folds the take against a commit landing from the
+            // bus, which is the field's only other writer.
+            let flash_ticks = pfic::mask_bus(|| {
+                let f = field::control::stat::BENCH_LAMP_TICKS;
+                let ticks = table.get(f);
+                if ticks != 0 {
+                    table.set(f, 0);
+                }
+                ticks
+            });
+            let now = Monotonic.ticks();
+            flash.request(now, flash_ticks);
+            // SAFETY: stat_led installed in bringup on a board with a lamp;
+            // main-loop sole accessor.
+            let led = unsafe { crate::runtime::Drivers::stat_led() };
+            led.set_pattern(crate::runtime::stat::pattern(
+                flash.running(now),
+                lamp_test.running(now),
+                fault_code,
+                refused_modes,
+            ));
+            led.poll();
+        }
 
         // Publish transport health into the telemetry region (protocol sec 4.3 layer 1:
         // dropped frames are counted, never answered), and the TEL rows the

@@ -24,7 +24,7 @@ impl Ch32ControlIo {
             hw_rev,
         } = cfg;
 
-        let drv_en_pin = wiring.drv_en.pin.pin();
+        let drv_en_pin = wiring.drv_en.pin;
         let drv_en_active = wiring.drv_en.active;
 
         crate::runtime::bringup(&wiring, &calibration, &defaults, model, hw_rev, &pre);

@@ -23,6 +23,8 @@ jobs:
         run: cargo fmt --all -- --check
       - name: cargo clippy
         run: cargo clippy --tests --features ch32v006x8x6 -- -D warnings
+      - name: cargo clippy (a board with no lamp)
+        run: OSC_BOARD=$PWD/fixtures/osc-sg90-v006/1A.toml cargo clippy --tests --features ch32v006x8x6 -- -D warnings
       - name: cargo build
         run: cargo build --features ch32v006x8x6
       - name: cargo test

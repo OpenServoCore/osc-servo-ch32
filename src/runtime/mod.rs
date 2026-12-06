@@ -9,6 +9,7 @@ pub mod isr;
 pub mod registry;
 pub mod run;
 pub mod stack;
+#[cfg(stat_led)]
 pub mod stat;
 pub mod statics;
 pub(crate) mod tick_load;

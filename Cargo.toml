@@ -37,6 +37,8 @@ critical-section = { version = "1.2", features = ["std"] }
 
 [build-dependencies]
 ch32-metapac = { version = "0.1.2", default-features = false, features = ["metadata"] }
+# The board's pins, from the board config the build entry point names.
+osc-board-spec = { git = "https://github.com/OpenServoCore/osc-board-spec", branch = "main" }
 
 [features]
 default      = ["ch32v006x8x6", "tinymem"]

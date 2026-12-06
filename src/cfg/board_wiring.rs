@@ -1,19 +1,18 @@
-//! Board-tunable wiring. Schematic-fixed pieces (USART/TIM2/TIM1 remaps,
-//! STAT, PWM frequency, ADC sample time) live in [`super::chip`]; anything
-//! tunable per board (within the analog/digital pin buckets the chip + this
-//! board's free-pin set allow) lives here.
+//! Board-tunable wiring. The remaps and the STAT lamp are constants in
+//! [`super::chip`], the PWM frequency and the ADC sample times chip facts
+//! there; the rest of the board's wiring lives here.
 
 use osc_servo_abi::units::DividerTap;
 use osc_servo_core::NtcSite;
 use osc_servo_core::estimator::window::SettleGain;
 use osc_servo_drivers::Level;
 
-use crate::cfg::chip::{AnalogChannel, DigitalPin};
-use crate::hal::opa;
+use crate::cfg::chip::AnalogChannel;
+use crate::hal::{Pin, opa};
 
 #[derive(Copy, Clone)]
 pub struct DrvEn {
-    pub pin: DigitalPin,
+    pub pin: Pin,
     /// Level driven to enable the H-bridge driver IC.
     pub active: Level,
 }
@@ -131,8 +130,6 @@ pub struct Calibration {
 #[derive(Copy, Clone)]
 pub struct BoardWiring {
     pub drv_en: DrvEn,
-    /// Level that lights the STAT LED on `chip::STAT_LED_PIN`.
-    pub stat_led_active: Level,
     pub current_sense: CurrentSenseConfig,
     pub sensors: AdcPins,
 }
