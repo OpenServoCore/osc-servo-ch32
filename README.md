@@ -49,7 +49,7 @@ fn main() -> ! {
 }
 ```
 
-The image's `build.rs` uses [osc-board-file](https://github.com/OpenServoCore/osc-board-file) to write `board_config.rs` and `board_compat.rs` from the board's `board.toml`. It also links the `osc-config.x` fragment that this crate ships (`-Tosc-config.x`). The board's `memory.x` defines the flash regions that `osc-config.x` places the slots in: `CONFIG_A`, `CONFIG_B` and `CALIB`. osc-dev-v006 has all of these files. It also has the custom target specification and the build profiles.
+The image's `build.rs` uses [osc-board-spec](https://github.com/OpenServoCore/osc-board-spec) to write `board_config.rs` and `board_compat.rs` from the board config, `board.toml`. It also links the `osc-config.x` fragment that this crate ships (`-Tosc-config.x`). The board's `memory.x` defines the flash regions that `osc-config.x` places the slots in: `CONFIG_A`, `CONFIG_B` and `CALIB`. osc-dev-v006 has all of these files. It also has the custom target specification and the build profiles.
 
 ## Feature flags
 
